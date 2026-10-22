@@ -28,7 +28,6 @@ import (
 	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/tui"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // version is the root main package's, set at build time
@@ -134,14 +133,6 @@ const usage = `magpie — one place to pick every agent's model
   magpie statusline [<provider|account>]   one line for Claude Code's status line: the session's model and each account's windows
   magpie sync                     refresh the model catalog and vendor model lists
   magpie agents                   list every supported agent
-  magpie update [check] [--proxy <url>] [--mirror <prefix>]
-                                  install the newest release (check: only say if there is one); --proxy: an
-                                  http(s):// or socks5:// proxy for it; --mirror: a GitHub download mirror put
-                                  before the github.com URL (none unless given; still checked against usemagpie.ai's SHA-256)
-  magpie update mirror [<prefix>|off]  the mirror every update, the app's own too, is downloaded through
-  magpie update auto [on|off] [download|notify] [30m|1h|6h|24h]
-                                  whether the app looks for updates by itself, how often (6h), and whether
-                                  it downloads one at once or only says it is out (notify: for metered networks)
 
 agents: claude (cc), codex, gemini, opencode (oc), mimocode, deveco, pi, goose, cursor, zed, copilot, crush, aside
 `
@@ -186,7 +177,6 @@ func Main(v string) {
 	endProbesOnSignal()
 	gateway.Version = version
 	netproxy.Install()
-	update.GUI = hasGUI
 	err = run(os.Args[1:])
 	proc.EndProbes() // a CLI still being asked something isn't left to init
 	sessions.Saved() // the session index kept, for the next run
@@ -240,9 +230,6 @@ func run(args []string) error {
 	if len(args) > 1 && (args[0] == "accounts" || args[0] == "account") && args[1] == "discovery" {
 		return accountsDiscoveryCmd(args[2:])
 	}
-	// started by an update, the magpie it replaces goes first: the moves
-	// below write the files it may still be writing
-	update.AwaitPredecessor()
 	makeDirs()
 	settings.Migrate()
 	// every built-in plugin starts on (plugins.yml), on a new install too
@@ -317,8 +304,8 @@ func run(args []string) error {
 	case "web":
 		return webCmd(args[1:])
 	case "app", "gui":
-		// `magpie gui settings`: the window on that tab, as a restart to
-		// update from it comes back (update.RelaunchArgs)
+		// `magpie gui settings`: the window on that tab, as a restart
+		// from it comes back
 		if len(args) > 1 {
 			return runWindow(args[1])
 		}
@@ -393,8 +380,6 @@ func run(args []string) error {
 		return quotaCmd(args)
 	case "statusline":
 		return statuslineCmd(args)
-	case "update":
-		return updateCmd(args)
 	case "library", "lib":
 		return libraryCmd(args)
 	case "backup":

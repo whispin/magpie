@@ -13,6 +13,5 @@
   "routes": [
     { "pattern": "usemagpie.ai", "custom_domain": true },
     { "pattern": "www.usemagpie.ai", "custom_domain": true }
-  ],
-  "observability": { "enabled": true }
+  ]
 }

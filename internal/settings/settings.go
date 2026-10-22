@@ -276,11 +276,11 @@ type Settings struct {
 	// as by default, subscriptions are found as ever. This computer's own
 	// (KeepOwn), set only by its own switch or `magpie accounts discovery`.
 	NoAccountDiscovery bool `json:"noAccountDiscovery,omitempty"`
-	// NoStats stops the one event a day that counts magpie's users (see
-	// internal/stats).
+	// NoStats is kept for settings files written before the daily event was
+	// removed.
 	NoStats bool `json:"noStats,omitempty"`
-	// NoUsageStats keeps which agents, providers and models magpie is
-	// used with out of that event, which then counts the user only.
+	// NoUsageStats was the share-what-magpie-is-used-with half of that
+	// event.
 	NoUsageStats bool `json:"noUsageStats,omitempty"`
 	// NoUpdatePill keeps the header's Update pill away when a newer magpie
 	// is out; UpdateSkip is the one version it was hidden for, and a newer

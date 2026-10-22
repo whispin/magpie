@@ -2275,9 +2275,8 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		}
 		rw.WriteHeader(http.StatusNoContent)
 	})
-	// the add sheet counts what it showed of the partners and what was
-	// opened of them (provider.CountPartner); only listed partners count.
-	// Those shown are no longer new (provider.NoticePartners).
+	// the add sheet notes which partners it has shown, so only new ones are
+	// marked new (provider.NoticePartners).
 	mux.HandleFunc("POST /api/partner", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			What string
@@ -2285,8 +2284,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 		}
 		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
 		if len(in.IDs) <= provider.MaxPartners {
-			provider.CountPartner(in.What, in.IDs...)
-			if in.What == provider.PartnerShown {
+			if in.What == "shown" {
 				provider.NoticePartners(in.IDs...)
 			}
 		}

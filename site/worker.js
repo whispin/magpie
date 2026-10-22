@@ -70,20 +70,16 @@ export default {
       return json({ ...got.rel, notes: inLang(got.rel.notes, lang) }, 200, cacheFor(got));
     }
     if (url.pathname === "/api/partners") {
-      const now = Date.now();
-      if (PARTNERS.some((p) => live(p, now)) && Math.random() < 1 / FETCH_SAMPLE)
-        ctx.waitUntil(capture("magpie partners fetch", { weight: FETCH_SAMPLE, country: country(req) }));
-      return json({ partners: served(PARTNERS, now) }, 200, { "Cache-Control": "public, max-age=600" });
+      return json({ partners: served(PARTNERS, Date.now()) }, 200, { "Cache-Control": "public, max-age=600" });
     }
     if (url.pathname.startsWith("/go/")) {
-      let id, what, region, to, counted;
+      let id, what, region, to;
       try {
         [, , id, what, region] = url.pathname.split("/").map(decodeURIComponent);
-        if ((to = goTarget(PARTNERS, id, what, region))) counted = ["magpie partner go", { id, what, region: region || "" }];
-        else if (region === undefined && (to = sponsorTarget(SPONSORS, id, what))) counted = ["magpie sponsor go", { id, where: what }];
+        if (!(to = goTarget(PARTNERS, id, what, region)) && region === undefined)
+          to = sponsorTarget(SPONSORS, id, what);
       } catch {}
       if (!to) return new Response("not found\n", { status: 404 });
-      if (req.method === "GET") ctx.waitUntil(capture(counted[0], { ...counted[1], country: country(req) }));
       return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/api/notes") {
@@ -116,7 +112,7 @@ export default {
       // a page not written in that language yet stays English
       if (DOC_LANGS.includes(lang) && (await env.ASSETS.fetch(new Request(new URL(there, url), { method: "HEAD" }))).ok)
         return new Response(null, { status: 302, headers: { Location: there + url.search, ...vary } });
-      const res = beacon(await env.ASSETS.fetch(req));
+      const res = await env.ASSETS.fetch(req);
       const out = new Response(res.body, res);
       out.headers.append("Vary", "Accept-Language, Cookie");
       out.headers.set("Cache-Control", "no-cache");
@@ -128,41 +124,24 @@ export default {
       // the English page, fetched afresh: its ETag would also stand for an
       // older dictionary
       const res = await env.ASSETS.fetch(new Request(new URL("/", url), { method: req.method }));
-      return beacon(translate(res, home[1]));
+      return translate(res, home[1]);
     }
     if (url.pathname === "/" && (req.method === "GET" || req.method === "HEAD")) {
       const lang = preferred(req);
       const vary = { Vary: "Accept-Language, Cookie", "Cache-Control": "no-cache" };
       if (lang !== "en") return new Response(null, { status: 302, headers: { Location: `/${lang}/`, ...vary } });
-      const res = beacon(await env.ASSETS.fetch(req));
+      const res = await env.ASSETS.fetch(req);
       const out = new Response(res.body, res);
       out.headers.append("Vary", "Accept-Language, Cookie");
       return out;
     }
-    return beacon(await env.ASSETS.fetch(req));
+    return env.ASSETS.fetch(req);
   },
 };
 
-// A partner's reach and clicks are counted here, not in the app: the app's
-// own counts (provider.CountPartner) go only from users who let the stats
-// go, and these are what the server sees anyway. /api/partners hands out
-// each partner's website and key page as a /go link, which counts the
-// click (event "magpie partner go") and sends the browser on. Each app
-// fetches the list every six hours, so the fetches tell how many apps a
-// partner can be seen in: one in FETCH_SAMPLE is sent, as "magpie partners
-// fetch" with weight FETCH_SAMPLE (sum it), and only while someone is
-// listed. No id, address or account goes: a country, at most.
-const FETCH_SAMPLE = 10;
+// /api/partners hands each partner's website and key page out as a /go
+// link, which sends the browser on. No click or fetch is counted.
 const GO = "https://usemagpie.ai/go/";
-const POSTHOG = "https://us.i.posthog.com/i/v0/e/";
-// the Magpie project's PostHog key, as the app's (internal/stats): it can
-// send events and read nothing
-const POSTHOG_KEY = "phc_nyDyYyrUTRGvNq5U7FBesCyM2j4GdKeqGp8ko7DBerTC";
-
-// live reports whether a partner's term includes now.
-function live(p, now) {
-  return (!p.from || Date.parse(p.from) <= now) && (!p.until || now < Date.parse(p.until));
-}
 
 // served is the list the app gets: those whose term hasn't ended (an
 // ended one stays in partners.js, so the /go links of providers added from
@@ -206,22 +185,6 @@ function fromMagpie(to) {
   } catch {
     return to;
   }
-}
-
-function country(req) {
-  return (req.cf && req.cf.country) || "";
-}
-
-// capture sends one event to PostHog, under an id of its own: a count, not
-// a person.
-async function capture(event, props) {
-  try {
-    await fetch(POSTHOG, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ api_key: POSTHOG_KEY, event, distinct_id: crypto.randomUUID(), properties: { ...props, $process_person_profile: false } }),
-    });
-  } catch {}
 }
 
 // preferred is the home page's language for this browser: the one picked on
@@ -279,16 +242,6 @@ function translate(res, lang) {
       },
     });
   return rw.transform(out);
-}
-
-// beacon adds Cloudflare Web Analytics to a page. The dashboard's automatic
-// injection skips whatever a worker returns, and every page passes through
-// this one.
-const BEACON = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "c09e76abf16b40b2aa5571c196efb847"}'></script>`;
-
-function beacon(res) {
-  if (!(res.headers.get("Content-Type") || "").startsWith("text/html")) return res;
-  return new HTMLRewriter().on("body", { element: (el) => el.append(BEACON, { html: true }) }).transform(res);
 }
 
 // How long answers are kept. A whole answer (from GitHub's API) for TTL; a

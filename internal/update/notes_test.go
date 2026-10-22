@@ -1,10 +1,6 @@
 package update
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"testing"
 )
@@ -88,33 +84,5 @@ func TestBetween(t *testing.T) {
 	}
 	if got := Between(notes, "0.1.604", "0.1.604"); len(got) != 0 {
 		t.Errorf("nothing between: %v", vs(got))
-	}
-}
-
-func TestNotesBetween(t *testing.T) {
-	var asked string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = r.URL.RawQuery
-		json.NewEncoder(w).Encode(map[string]any{"releases": []Note{
-			{Version: "0.1.604", Notes: "- four", URL: "https://example.com/4"},
-			{Version: "0.1.600", Notes: "- zero"},
-			{Version: "0.1.602", Notes: "- two"},
-		}})
-	}))
-	defer srv.Close()
-	t.Setenv("MAGPIE_NOTES_FEED", srv.URL)
-	got, err := NotesBetween(context.Background(), "0.1.600", "0.1.604", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if asked != "after=0.1.600&upto=0.1.604" {
-		t.Errorf("asked %q", asked)
-	}
-	if len(got) != 2 || got[0].Version != "0.1.604" || got[1].Version != "0.1.602" || got[0].URL != "https://example.com/4" {
-		t.Errorf("%+v", got)
-	}
-	srv.Close()
-	if _, err := NotesBetween(context.Background(), "0.1.600", "0.1.604", ""); err == nil {
-		t.Error("no error offline")
 	}
 }

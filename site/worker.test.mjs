@@ -52,14 +52,8 @@ const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 &lt;/ul&gt;</content>
   </entry>
 </feed>`;
-// what the worker sent PostHog
-const captured = [];
 globalThis.fetch = async (u, init = {}) => {
   u = String(u);
-  if (u === "https://us.i.posthog.com/i/v0/e/") {
-    captured.push(JSON.parse(init.body));
-    return new Response("{}");
-  }
   if (u.startsWith("https://api.github.com/")) {
     seen.push(new Headers(init.headers));
     if (apiDown) return new Response('{"message":"API rate limit exceeded"}', { status: 403 });
@@ -346,57 +340,22 @@ test("partners: /go sends the browser on, saying it came from magpie", () => {
     assert.equal(goTarget(LIST, id, what, region), "", [id, what, region].join(" "));
 });
 
-test("partners: /go counts the click", async () => {
+test("partners: /go sends the browser on", async () => {
   const { PARTNERS } = await import("./partners.js");
   const p = PARTNERS.find((x) => x.keysUrl || x.website);
   if (!p) {
-    // nobody listed: every /go is not found, and nothing is sent
-    captured.length = 0;
     for (const path of ["/go/acme/keys", "/go/%E0/keys", "/go/"]) assert.equal((await ask(path)).status, 404, path);
-    assert.deepEqual(captured, []);
     return;
   }
   const what = p.keysUrl ? "keys" : "site";
-  captured.length = 0;
   const res = await worker.fetch(new Request("https://usemagpie.ai/go/" + p.id + "/" + what), {}, ctx);
   assert.equal(res.status, 302);
   assert.equal(res.headers.get("Location"), goTarget(PARTNERS, p.id, what));
   assert.equal(new URL(res.headers.get("Location")).searchParams.has("ref"), true);
-  await Promise.resolve();
-  assert.equal(captured.length, 1);
-  assert.equal(captured[0].event, "magpie partner go");
-  assert.equal(captured[0].properties.id, p.id);
-  assert.equal(captured[0].properties.what, what);
-  assert.equal(captured[0].properties.$process_person_profile, false);
-  // a HEAD goes on but isn't counted
-  captured.length = 0;
   const head = await worker.fetch(new Request("https://usemagpie.ai/go/" + p.id + "/" + what, { method: "HEAD" }), {}, ctx);
   assert.equal(head.status, 302);
-  assert.deepEqual(captured, []);
   assert.equal((await ask("/go/nobody-at-all/keys")).status, 404);
   assert.equal((await ask("/go/%E0/keys")).status, 404);
-});
-
-test("partners: the list's fetches are counted, one in ten", async () => {
-  const { PARTNERS } = await import("./partners.js");
-  const anyLive = PARTNERS.some((p) => (!p.from || Date.parse(p.from) <= Date.now()) && (!p.until || Date.now() < Date.parse(p.until)));
-  const random = Math.random;
-  try {
-    for (const [r, sent] of [[0.05, anyLive], [0.5, false]]) {
-      Math.random = () => r;
-      captured.length = 0;
-      const res = await ask("/api/partners");
-      assert.equal(res.status, 200);
-      await new Promise((ok) => setTimeout(ok, 0));
-      assert.equal(captured.length, sent ? 1 : 0, "random " + r);
-      if (sent) {
-        assert.equal(captured[0].event, "magpie partners fetch");
-        assert.equal(captured[0].properties.weight, 10);
-      }
-    }
-  } finally {
-    Math.random = random;
-  }
 });
 
 // /api/icon fetches a picture for the app so its host sees Cloudflare, not
@@ -443,7 +402,7 @@ test("icon proxy passes on a picture and nothing of the asker", async () => {
   }
 });
 
-test("sponsors: /go/<id>/home and /readme send the browser to the sponsor's own link, counted per place", async () => {
+test("sponsors: /go/<id>/home and /readme send the browser to the sponsor's own link", async () => {
   const { SPONSORS } = await import("./sponsors.js");
   const list = [{ id: "acme", home: "https://acme.example/r/HOME", readme: "https://acme.example/r/README?x=1" }, { id: "solo", home: "https://solo.example/" }];
   assert.equal(sponsorTarget(list, "acme", "home"), "https://acme.example/r/HOME");
@@ -454,19 +413,10 @@ test("sponsors: /go/<id>/home and /readme send the browser to the sponsor's own 
     for (const where of ["home", "readme"]) {
       if (!s[where]) continue;
       assert.equal(new URL(s[where]).protocol, "https:");
-      captured.length = 0;
       const res = await worker.fetch(new Request(`https://usemagpie.ai/go/${s.id}/${where}`), {}, ctx);
       assert.equal(res.status, 302);
       assert.equal(res.headers.get("Location"), s[where]);
-      await Promise.resolve();
-      assert.equal(captured.length, 1);
-      assert.equal(captured[0].event, "magpie sponsor go");
-      assert.equal(captured[0].properties.id, s.id);
-      assert.equal(captured[0].properties.where, where);
-      // a HEAD goes on but isn't counted
-      captured.length = 0;
       assert.equal((await worker.fetch(new Request(`https://usemagpie.ai/go/${s.id}/${where}`, { method: "HEAD" }), {}, ctx)).status, 302);
-      assert.deepEqual(captured, []);
     }
     assert.equal((await ask(`/go/${s.id}/home/x`)).status, 404);
   }
