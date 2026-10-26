@@ -3,42 +3,38 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// memBucket is a bucket in memory, or one that refuses every write.
-type memBucket struct {
-	mu   sync.Mutex
-	objs map[string][]byte
-	err  error
-}
-
-func (b *memBucket) Put(_ context.Context, name string, data []byte) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.err != nil {
-		return b.err
-	}
-	b.objs[name] = data
-	return nil
-}
-
-func archiveTo(t *testing.T, b *memBucket) {
+// archiveBytes reads the real local archive after its writer has finished.
+func archiveBytes(t *testing.T) map[string][]byte {
 	t.Helper()
-	was := ArchiveBucket
-	ArchiveBucket = func() (Putter, bool) { return b, true }
-	t.Cleanup(func() { ArchiveBucket = was })
+	out := map[string][]byte{}
+	filepath.Walk(LocalArchive().Dir, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.HasSuffix(path, ".json") {
+			rel, e := filepath.Rel(LocalArchive().Dir, path)
+			if e != nil {
+				t.Fatal(e)
+			}
+			data, e := os.ReadFile(path)
+			if e != nil {
+				t.Fatal(e)
+			}
+			out["archive/"+filepath.ToSlash(rel)] = data
+		}
+		return nil
+	})
+	return out
 }
 
 // archiveVendor answers a chat request, with a cookie of its own, and
@@ -76,19 +72,15 @@ func archivePost(t *testing.T, s *Server) *httptest.ResponseRecorder {
 func TestArchiveOff(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
 	s := New()
-	rec := archivePost(t, s)
-	if len(b.objs) != 0 || rec.Header().Get(ArchiveHeader) != "" || s.Recent()[0].Archive != "" {
-		t.Fatalf("archived while off: %v %q %+v", keys(b.objs), rec.Header().Get(ArchiveHeader), s.Recent()[0].Archive)
-	}
-	// on, with no bucket (sync isn't to S3): nothing either
-	settings.Save(settings.Settings{RequestArchive: true})
-	ArchiveBucket = func() (Putter, bool) { return nil, false }
-	rec = archivePost(t, s)
-	if len(b.objs) != 0 || rec.Header().Get(ArchiveHeader) != "" || s.Recent()[0].Archive != "" {
-		t.Fatalf("archived with no bucket: %v", keys(b.objs))
+	for _, legacy := range []bool{false, true} {
+		if err := settings.Save(settings.Settings{RequestArchive: legacy}); err != nil {
+			t.Fatal(err)
+		}
+		rec := archivePost(t, s)
+		if len(archiveBytes(t)) != 0 || rec.Header().Get(ArchiveHeader) != "" || s.Recent()[0].Archive != "" {
+			t.Fatalf("legacy remote switch recorded a call: %v", legacy)
+		}
 	}
 }
 
@@ -98,9 +90,8 @@ func TestArchiveOff(t *testing.T) {
 func TestArchiveOn(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	settings.Save(settings.Settings{RequestArchive: true})
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
+	settings.Save(settings.Settings{RequestArchiveLocal: true})
+
 	s := New()
 	rec := archivePost(t, s)
 	id := rec.Header().Get(ArchiveHeader)
@@ -118,9 +109,9 @@ func TestArchiveOn(t *testing.T) {
 	if p, ok := ArchiveName(date, id); !ok || p != "archive/"+name+".json" {
 		t.Fatalf("ArchiveName %q %v", p, ok)
 	}
-	data, ok := b.objs["archive/"+name+".json"]
-	if !ok || len(b.objs) != 1 {
-		t.Fatalf("uploaded %v", keys(b.objs))
+	data, ok := archiveBytes(t)["archive/"+name+".json"]
+	if !ok || len(archiveBytes(t)) != 1 {
+		t.Fatalf("uploaded %v", keys(archiveBytes(t)))
 	}
 	for _, secret := range []string{archiveKey, "named-secret", "magpie-gateway-key", "another-secret", "cookie-secret", "abc123", "query-secret"} {
 		if strings.Contains(string(data), secret) {
@@ -143,18 +134,6 @@ func TestArchiveOn(t *testing.T) {
 		t.Errorf("response %+v", a.Response)
 	}
 
-	// a bucket that refuses: the request is served as ever, the failure
-	// said, and the next upload that goes clears it
-	b.err = errors.New("HTTP 403 AccessDenied")
-	archivePost(t, s)
-	if e, _ := ArchiveError(); !strings.Contains(e, "AccessDenied") {
-		t.Errorf("failure not kept: %q", e)
-	}
-	b.err = nil
-	archivePost(t, s)
-	if e, _ := ArchiveError(); e != "" || len(b.objs) != 2 {
-		t.Errorf("after a good upload: %q, %d uploads", e, len(b.objs))
-	}
 }
 
 // The archive's names are only ever a date and an id of magpie's shape,
@@ -203,9 +182,8 @@ func TestArchiveWholeBodies(t *testing.T) {
 			tmp := t.TempDir()
 			t.Setenv("TMPDIR", tmp)
 			serveOn(t, "fake", "k", []string{"m1"}, longVendor{})
-			settings.Save(settings.Settings{RequestArchive: true})
-			b := &memBucket{objs: map[string][]byte{}}
-			archiveTo(t, b)
+			settings.Save(settings.Settings{RequestArchiveLocal: true})
+
 			s := New()
 			body := `{"model":"fake/m1","stream":` + fmt.Sprint(stream) + `,"messages":[{"role":"user","content":"` + strings.Repeat("sit amet ", 40000) + `REQ-TAIL"}]}`
 			rec := httptest.NewRecorder()
@@ -218,10 +196,10 @@ func TestArchiveWholeBodies(t *testing.T) {
 			if !c.RequestTruncated || !c.ResponseTruncated || len(c.RequestBody) != callBodyLimit {
 				t.Errorf("Recent calls keeps %d, cut %v %v", len(c.RequestBody), c.RequestTruncated, c.ResponseTruncated)
 			}
-			data := b.objs["archive/"+c.Archive+".json"]
+			data := archiveBytes(t)["archive/"+c.Archive+".json"]
 			var a Archived
 			if err := json.Unmarshal(data, &a); err != nil {
-				t.Fatalf("%v: %v", keys(b.objs), err)
+				t.Fatalf("%v: %v", keys(archiveBytes(t)), err)
 			}
 			if a.Request.Body != body || a.Request.Size != int64(len(body)) || a.Request.Truncated {
 				t.Errorf("request kept %d of %d, size %d, cut %v", len(a.Request.Body), len(body), a.Request.Size, a.Request.Truncated)
@@ -249,16 +227,15 @@ func TestArchiveLimit(t *testing.T) {
 	fresh(t)
 	t.Setenv("TMPDIR", t.TempDir())
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	settings.Save(settings.Settings{RequestArchive: true, RequestArchiveMaxMB: 1})
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
+	settings.Save(settings.Settings{RequestArchiveLocal: true, RequestArchiveMaxMB: 1})
+
 	s := New()
 	body := `{"model":"fake/m1","messages":[{"role":"user","content":"` + strings.Repeat("sit amet ", 150000) + `"}]}`
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
 	archivePending.Wait()
 	var a Archived
-	if err := json.Unmarshal(b.objs["archive/"+s.Recent()[0].Archive+".json"], &a); err != nil {
+	if err := json.Unmarshal(archiveBytes(t)["archive/"+s.Recent()[0].Archive+".json"], &a); err != nil {
 		t.Fatal(err)
 	}
 	if !a.Request.Truncated || a.Request.Size != int64(len(body)) || a.Request.Body != body[:1<<20] {
@@ -273,7 +250,7 @@ func TestArchiveLimit(t *testing.T) {
 func TestArchiveOffUsage(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	archiveTo(t, &memBucket{objs: map[string][]byte{}})
+
 	archivePost(t, New())
 	if u := lastUsage(t); u.Archive != "" {
 		t.Errorf("archive %q while off", u.Archive)

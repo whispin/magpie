@@ -286,12 +286,10 @@ func TestCallerUsageWithRequestArchive(t *testing.T) {
 			}))
 			keys, secrets := newCaller(t, "Archived client")
 			shared := settings.Load()
-			shared.RequestArchive = true
+			shared.RequestArchiveLocal = true
 			if err := settings.Save(shared); err != nil {
 				t.Fatal(err)
 			}
-			bucket := &memBucket{objs: map[string][]byte{}}
-			archiveTo(t, bucket)
 			r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hi"}]}`))
 			r.RemoteAddr = "192.168.1.9:5000"
 			switch header {
@@ -306,10 +304,11 @@ func TestCallerUsageWithRequestArchive(t *testing.T) {
 			w := httptest.NewRecorder()
 			lanGuard(s.Handler()).ServeHTTP(w, r)
 			archivePending.Wait()
-			if w.Code != 200 || w.Header().Get(ArchiveHeader) == "" || len(bucket.objs) != 1 {
+			objects := archiveBytes(t)
+			if w.Code != 200 || w.Header().Get(ArchiveHeader) == "" || len(objects) != 1 {
 				t.Fatal("named caller request was not archived", w.Code, w.Body)
 			}
-			for _, data := range bucket.objs {
+			for _, data := range objects {
 				if strings.Contains(string(data), secrets[0]) || strings.Contains(string(data), "provider-secret") {
 					t.Fatal("credential leaked into request archive")
 				}

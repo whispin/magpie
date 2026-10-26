@@ -11,7 +11,12 @@
 // A link stays here after its seat ends: a copy of the README or the page
 // may still point at it.
 export const SPONSORS = [
-  { id: "yylx", home: "https://yylx.io/?ref=magpie" },
-  { id: "apinebula", home: "https://apinebula.ai/ref/Gs54HwyB", readme: "https://apinebula.ai/ref/qmXqFGpr" },
-  { id: "zerotoken", readme: "https://zzq.si/go/22zuh4a" },
+  { id: "yylx", home: "https://yylx.io/" },
+  { id: "apinebula", home: "https://apinebula.ai/", readme: "https://apinebula.ai/" },
+  { id: "zerotoken", readme: "https://zzq.si/" },
+  { id: "kimi", readme: "https://www.kimi.ai/code" },
+  { id: "kimi-cn", readme: "https://www.kimi.com/code" },
+  { id: "apikeyfan", readme: "https://apikey.fan/" },
+  { id: "wandapi", readme: "https://wandapi.ai/" },
+  { id: "fastai", home: "https://www.fastaitoken.com/register" },
 ];

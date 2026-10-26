@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // Note is one release's notes, as the app shows them after an update.
@@ -14,6 +16,8 @@ type Note struct {
 	Version string `json:"version"` // no v
 	Notes   string `json:"notes"`   // markdown, its Install section taken out
 	URL     string `json:"url,omitempty"`
+	// Pending: a release after the one running, up to the update waiting
+	Pending bool `json:"pending,omitempty"`
 }
 
 // ReleasePage is version's page on GitHub, where its notes are when the
@@ -26,6 +30,14 @@ func ReleasePage(version string) string {
 // every release after after. Update checking is removed, so it never makes
 // a request and finds none.
 func NotesBetween(ctx context.Context, after, upto, lang string) ([]Note, error) {
+	return nil, nil
+}
+
+// BackCounts are the ranges retained by the release-notes UI.
+var BackCounts = []int{10, 20, 50, 100}
+
+// NotesBack never contacts a release server in the privacy build.
+func NotesBack(ctx context.Context, upto string, n int, lang string) ([]Note, error) {
 	return nil, nil
 }
 
@@ -69,8 +81,46 @@ func withLang(feed, lang string) string {
 // often, and a long-unopened one would have pages of them.
 const MaxNotes = 40
 
+// StableMaxNotes is MaxNotes on the Stable channel, where an update is a
+// week of releases and its notes are read as one list (ssharpcc on X):
+// every one of them, as far as the site keeps them.
+const StableMaxNotes = 1500
+
+// MostNotes is how many releases' notes are shown at most on the channel
+// Settings name.
+func MostNotes() int {
+	if Stable() {
+		return StableMaxNotes
+	}
+	return MaxNotes
+}
+
+// Stable is whether Settings' Update channel is Stable: the update feed is
+// asked for a version a week, the newest that had been out three days as
+// the week began (Monday 00:00 UTC), or an urgent one (a security hole, a
+// ban risk, lost data) as soon as it is out. usemagpie.ai chooses it from
+// the release list (site/worker.js, "The Stable channel"); a release is
+// urgent when a line of its notes starts with "**Urgent release:**".
+func Stable() bool { return settings.Load().UpdateChannel == settings.UpdateStable }
+
+// withChannel is feed asking for Stable's release on the Stable channel,
+// and feed as it is on every version.
+func withChannel(feed string) string {
+	if !Stable() {
+		return feed
+	}
+	u, err := url.Parse(feed)
+	if err != nil {
+		return feed
+	}
+	q := u.Query()
+	q.Set("channel", settings.UpdateStable)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
 // Between keeps the notes of the releases after after up to and including
-// upto, newest first, at most MaxNotes; with after "" only upto's. Each
+// upto, newest first, at most MostNotes; with after "" only upto's. Each
 // one's Install section is taken out, and one left empty is dropped.
 func Between(notes []Note, after, upto string) []Note {
 	var out []Note
@@ -95,8 +145,37 @@ func Between(notes []Note, after, upto string) []Note {
 		out = append(out, n)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return Newer(out[i].Version, out[j].Version) })
-	if len(out) > MaxNotes {
-		out = out[:MaxNotes]
+	if most := MostNotes(); len(out) > most {
+		out = out[:most]
+	}
+	return out
+}
+
+// Back keeps upto and the n releases before it, newest first: n+1
+// releases counted before any is dropped, so a release whose notes are
+// empty once its Install section is out still counts as one. A release
+// newer than upto, or one listed twice, isn't counted.
+func Back(notes []Note, upto string, n int) []Note {
+	var keep []Note
+	seen := map[string]bool{}
+	for _, r := range notes {
+		v := strings.TrimPrefix(strings.TrimSpace(r.Version), "v")
+		if parse(v) == nil || seen[v] || Newer(v, upto) {
+			continue
+		}
+		seen[v] = true
+		r.Version = v
+		keep = append(keep, r)
+	}
+	sort.SliceStable(keep, func(i, j int) bool { return Newer(keep[i].Version, keep[j].Version) })
+	if len(keep) > n+1 {
+		keep = keep[:n+1]
+	}
+	out := []Note{}
+	for _, r := range keep {
+		if r.Notes = StripInstall(r.Notes); strings.TrimSpace(r.Notes) != "" {
+			out = append(out, r)
+		}
 	}
 	return out
 }

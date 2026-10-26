@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/pluginrt"
-	"github.com/yetone/magpie/internal/settings"
 	_ "github.com/yetone/magpie/plugins/all"
 )
 
@@ -53,7 +53,7 @@ func TestBuiltinSwitch(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		if len(out) != 14 {
+		if len(out) != 13 {
 			t.Fatalf("the built-ins: %+v", out)
 		}
 		for _, b := range out {
@@ -70,21 +70,6 @@ func TestBuiltinSwitch(t *testing.T) {
 	}
 	if rec := postBuiltin(h, `{"id":"nope","on":true}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown plugin: %d", rec.Code)
-	}
-	// Observability in use: sending to a collector
-	s := settings.Load()
-	s.OTel.Enabled = true
-	s.OTel.Endpoint = "http://127.0.0.1:4318"
-	if err := settings.Save(s); err != nil {
-		t.Fatal(err)
-	}
-	if rec := postBuiltin(h, `{"id":"otel","on":false}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "in use") {
-		t.Fatalf("otel off while in use: %d %s", rec.Code, rec.Body)
-	}
-	for _, b := range builtinsState() {
-		if b.ID == "otel" && (!b.On || b.Chosen || b.InUse != 1 || b.Use != "Sending to a collector" || b.Source != pluginrt.FromInUse) {
-			t.Fatalf("otel in use: %+v", b)
-		}
 	}
 }
 
@@ -132,8 +117,39 @@ func TestBootSaysBuiltinsOff(t *testing.T) {
 	if err := pluginrt.Set("library", true); err != nil {
 		t.Fatal(err)
 	}
-	if b := boot(); !strings.Contains(b, `"featuresOff":["groups","otel","sessions","warmups"]`) {
+	if b := boot(); !strings.Contains(b, `"featuresOff":["groups","sessions","warmups"]`) {
 		t.Fatalf("Essentials picked: %s", b)
+	}
+}
+
+// boot.js says where the gateway listens when this process serves it, so
+// the sidebar's line is drawn before the first paint (#3429), and nothing
+// when it doesn't: one served by another magpie is the providers' read to
+// find, never this process's guess.
+func TestBootSaysWhereItsGatewayListens(t *testing.T) {
+	h := builtinHome(t)
+	t.Setenv("MAGPIE_ADDR", "127.0.0.1:3481")
+	boot := func() string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/boot.js", nil))
+		return rec.Body.String()
+	}
+	prev := served.Swap(nil)
+	t.Cleanup(func() { served.Store(prev) })
+	if b := boot(); strings.Contains(b, "sideGateway") {
+		t.Fatalf("no gateway served here: %s", b)
+	}
+	served.Store(gateway.New())
+	if b := boot(); !strings.Contains(b, `"sideGateway":{"boot":true,"running":true,"url":"http://127.0.0.1:3481"}`) {
+		t.Fatalf("served here: %s", b)
+	}
+	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3483")
+	if b := boot(); !strings.Contains(b, `"sideGateway":{"boot":true,"running":true,"url":"http://127.0.0.1:3483"}`) {
+		t.Fatalf("every interface, reached on loopback: %s", b)
+	}
+	served.Store(nil)
+	if b := boot(); strings.Contains(b, "sideGateway") {
+		t.Fatalf("stopped: %s", b)
 	}
 }
 

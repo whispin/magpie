@@ -98,6 +98,16 @@ test("notes: each release in the language, English where it has no Chinese", asy
   assert.equal(again[0].notes, ZH);
 });
 
+test("notes: limit keeps the newest that many up to upto", async () => {
+  const two = (await get("/api/notes?upto=0.1.3&limit=2")).body.releases;
+  assert.deepEqual(two.map((r) => r.version), ["0.1.3", "0.1.2"]);
+  const one = (await get("/api/notes?upto=0.1.2&limit=1")).body.releases;
+  assert.deepEqual(one.map((r) => r.version), ["0.1.2"]);
+  for (const q of ["", "&limit=0", "&limit=x", "&limit=-1"]) {
+    assert.equal((await get("/api/notes?upto=0.1.3" + q)).body.releases.length, 3, q);
+  }
+});
+
 test("i18n: every string the home page marks has its Chinese, and no other", async () => {
   const { readFile } = await import("node:fs/promises");
   const { LANGS } = await import("./i18n.js");
@@ -295,9 +305,8 @@ test("partners", async () => {
   }
 });
 
-// The website and key links the app gets go through /go, which counts the
-// click and sends the browser on; one whose term ended leaves the list but
-// its links, kept in the providers added from it, still go.
+// Partner links go straight to the vendor without a tracking redirect.
+// Older /go links still resolve, but never add referral parameters.
 const LIST = [
   { id: "acme", name: "Acme", chat: "https://api.acme.example/v1", website: "https://acme.example/", keysUrl: "https://acme.example/keys", iconUrl: "https://acme.example/i.png",
     regions: [{ id: "cn", name: "China", chat: "https://cn.acme.example/v1", keysUrl: "https://cn.acme.example/keys" }, { id: "us east", name: "US", chat: "https://us.acme.example/v1" }] },
@@ -306,16 +315,20 @@ const LIST = [
 ];
 const NOW = Date.parse("2026-10-10T00:00:00Z");
 
-test("partners: links go through /go", () => {
+test("partners: links go directly to the vendor", () => {
   const out = served(LIST, NOW);
   assert.deepEqual(out.map((p) => p.id), ["acme", "plain"]);
   const [acme, plain] = out;
-  assert.equal(acme.website, "https://usemagpie.ai/go/acme/site");
-  assert.equal(acme.keysUrl, "https://usemagpie.ai/go/acme/keys");
+  assert.equal(acme.website, LIST[0].website);
+  assert.equal(acme.keysUrl, LIST[0].keysUrl);
   assert.equal(acme.iconUrl, LIST[0].iconUrl);
   assert.equal(acme.chat, LIST[0].chat);
-  assert.equal(acme.regions[0].keysUrl, "https://usemagpie.ai/go/acme/keys/cn");
+  assert.equal(acme.regions[0].keysUrl, LIST[0].regions[0].keysUrl);
   assert.equal(acme.regions[0].website, undefined);
+  // the editor names a /go website by the host it sends the browser to
+  assert.equal(acme.siteHost, "acme.example");
+  assert.equal(acme.regions[0].siteHost, undefined);
+  assert.equal(plain.siteHost, undefined);
   assert.equal(acme.regions[1].keysUrl, undefined);
   assert.deepEqual(plain, LIST[1]);
   // partners.js itself is left as it is
@@ -323,18 +336,18 @@ test("partners: links go through /go", () => {
   assert.equal(served([{ ...LIST[0], until: "2026-10-10T00:00:01Z" }], NOW).length, 1);
 });
 
-test("partners: /go sends the browser on, saying it came from magpie", () => {
-  assert.equal(goTarget(LIST, "acme", "keys"), "https://acme.example/keys?ref=magpie");
-  assert.equal(goTarget(LIST, "acme", "site"), "https://acme.example/?ref=magpie");
-  assert.equal(goTarget(LIST, "acme", "keys", "cn"), "https://cn.acme.example/keys?ref=magpie");
+test("partners: /go does not add referral tracking", () => {
+  assert.equal(goTarget(LIST, "acme", "keys"), "https://acme.example/keys");
+  assert.equal(goTarget(LIST, "acme", "site"), "https://acme.example/");
+  assert.equal(goTarget(LIST, "acme", "keys", "cn"), "https://cn.acme.example/keys");
   // a region without its own page has the partner's
-  assert.equal(goTarget(LIST, "acme", "keys", "us east"), "https://acme.example/keys?ref=magpie");
-  assert.equal(goTarget(LIST, "acme", "site", "cn"), "https://acme.example/?ref=magpie");
+  assert.equal(goTarget(LIST, "acme", "keys", "us east"), "https://acme.example/keys");
+  assert.equal(goTarget(LIST, "acme", "site", "cn"), "https://acme.example/");
   // ended, still goes
-  assert.equal(goTarget(LIST, "gone", "keys"), "https://gone.example/keys?ref=magpie");
+  assert.equal(goTarget(LIST, "gone", "keys"), "https://gone.example/keys");
   // the partner's own query and fragment stay; its own ref is its referral code and stays as it is
   const own = [{ id: "own", keysUrl: "https://own.example/keys?aff=7#signup", website: "https://own.example/?ref=abc" }];
-  assert.equal(goTarget(own, "own", "keys"), "https://own.example/keys?aff=7&ref=magpie#signup");
+  assert.equal(goTarget(own, "own", "keys"), "https://own.example/keys?aff=7#signup");
   assert.equal(goTarget(own, "own", "site"), "https://own.example/?ref=abc");
   for (const [id, what, region] of [["nobody", "keys"], ["acme", "chat"], ["acme", "keys", "mars"], ["plain", "keys"], ["acme", "constructor"]])
     assert.equal(goTarget(LIST, id, what, region), "", [id, what, region].join(" "));
@@ -351,7 +364,6 @@ test("partners: /go sends the browser on", async () => {
   const res = await worker.fetch(new Request("https://usemagpie.ai/go/" + p.id + "/" + what), {}, ctx);
   assert.equal(res.status, 302);
   assert.equal(res.headers.get("Location"), goTarget(PARTNERS, p.id, what));
-  assert.equal(new URL(res.headers.get("Location")).searchParams.has("ref"), true);
   const head = await worker.fetch(new Request("https://usemagpie.ai/go/" + p.id + "/" + what, { method: "HEAD" }), {}, ctx);
   assert.equal(head.status, 302);
   assert.equal((await ask("/go/nobody-at-all/keys")).status, 404);
