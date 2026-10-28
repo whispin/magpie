@@ -435,7 +435,7 @@ test("sponsors: /go/<id>/home and /readme send the browser to the sponsor's own 
   assert.equal((await ask("/go/nobody-at-all/home")).status, 404);
 });
 
-test("sponsors: the home page and the READMEs link every sponsor through /go", async () => {
+test("sponsors: the home page and the READMEs link sponsors directly", async () => {
   const { readFileSync } = await import("node:fs");
   const { SPONSORS } = await import("./sponsors.js");
   const pages = { home: [new URL("./public/index.html", import.meta.url)], readme: [new URL("../README.md", import.meta.url), new URL("../README.zh-CN.md", import.meta.url)] };
@@ -443,12 +443,13 @@ test("sponsors: the home page and the READMEs link every sponsor through /go", a
     for (const f of files) {
       const text = readFileSync(f, "utf8");
       for (const s of SPONSORS) {
-        if (s[where]) assert.equal(text.includes(s[where]), false, `${f.pathname} links ${s.id} directly`);
-        // the home page links its own /go; a README, on GitHub, the site's
-        const go = (where === "home" ? "" : "https://usemagpie.ai") + `/go/${s.id}/${where}`;
-        if (text.includes(`/go/${s.id}/`)) assert.ok(s[where] && text.includes(`href="${go}"`), `${f.pathname}: ${go}`);
+        const otherKimiLocale = where === "readme" &&
+          s.id === (f.pathname.endsWith("README.zh-CN.md") ? "kimi" : "kimi-cn");
+        if (s[where] && !otherKimiLocale)
+          assert.ok(text.includes(`href="${s[where]}"`), `${f.pathname} links ${s.id} directly`);
+        assert.equal(text.includes(`/go/${s.id}/`), false, `${f.pathname} uses a redirector for ${s.id}`);
       }
     }
   const home = readFileSync(pages.home[0], "utf8");
-  for (const s of SPONSORS.filter((s) => s.home)) assert.ok(home.includes(`href="/go/${s.id}/home"`), s.id);
+  for (const s of SPONSORS.filter((s) => s.home)) assert.ok(home.includes(`href="${s.home}"`), s.id);
 });

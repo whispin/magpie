@@ -316,6 +316,8 @@ func (c *rowChunk) row(i int) Row {
 	}
 	if r.Swapped && p.Flags&swapKnown == 0 && (SameSpelled(r.Model, r.Served) || ServingName(r.Model, r.Served) || RelayRenamed(r.Model, r.Served)) {
 		r.Swapped = false // kept before a name spelled otherwise, a vendor's serving name or a relay's rename was the same
+	} else if r.Swapped && ListedAs(r.Provider, r.Model, r.Served) {
+		r.Swapped = false // the name the provider's list gives the model asked for
 	}
 	if r.cacheNotCounted() {
 		r.CacheUnknown = true // kept before its plugin said its vendor counts no cache
@@ -825,7 +827,7 @@ func codexEffortOfIndex(st requestState, p Period, now time.Time) map[string][]s
 	b := readRequestBlocks(idx, st, p, now, sessions.ReadCallSource)
 	sums := effortSums{}
 	ps, next := pairRowsMemo(p, now, b.gateways, b.chunks, b.others, st.codexIdentities, memo)
-	ps.visit(func(_ timedRef, r *Row) { sums.add(r) })
+	ps.visitActors(func(r *Row) { sums.add(r) })
 	b.priced.release()
 	shared.Lock()
 	if shared.keep(idx, b.on) {
@@ -860,7 +862,7 @@ func readRequestBlocks(idx *requestIndex, st requestState, p Period, now time.Ti
 	// reader of the session files has a pricer of its own, with its memos.
 	pricers := func() func(Record, string) Row {
 		price := Pricer()
-		swapped := map[[2]string]bool{}
+		swapped := map[[4]string]bool{}
 		return func(r Record, source string) Row {
 			sent := r.Model
 			if source == "" {
@@ -868,10 +870,10 @@ func readRequestBlocks(idx *requestIndex, st requestState, p Period, now time.Ti
 			}
 			row := Row{Record: r, Source: source, Routed: GroupRouted(sent, r.Served)}
 			if r.Served != "" {
-				k := [2]string{sent, r.Served}
+				k := [4]string{r.Provider, r.Model, sent, r.Served}
 				s, ok := swapped[k]
 				if !ok {
-					s = Swapped(sent, r.Served)
+					s = Swapped(sent, r.Served) && !ListedAs(r.Provider, r.Model, r.Served)
 					swapped[k] = s
 				}
 				row.Swapped = s
@@ -905,7 +907,7 @@ func readRequestBlocks(idx *requestIndex, st requestState, p Period, now time.Ti
 			gateways = append(gateways, c)
 		}
 	}
-	if c := probeChunk(snapshot.probes, gatewaySince, renames); c != nil {
+	if c := probeChunk(snapshot.probes, gatewaySince, renames, snapshot.hosts); c != nil {
 		gateways = append(gateways, c) // listed, never counted (SourceProbe)
 	}
 	on := map[string]bool{}
@@ -1575,6 +1577,28 @@ func (ps *pairedRows) visit(fn func(timedRef, *Row)) {
 		ps.visitChunk(&rows, c, &r, fn)
 	}
 }
+
+// visitActors is visit of the rows of the chunks a Codex thread is known
+// for some row of (codexActors), the only rows Codex's effort adds up: it
+// decoded every session file's chunk, ~90 MB of what eight Sessions polls
+// allocated, for the few that are Codex's. The rows' strings are lent
+// (lentRows), so fn clones what it keeps.
+func (ps *pairedRows) visitActors(fn func(*Row)) {
+	rows := lentRows()
+	defer rows.release()
+	var r Row
+	for _, c := range ps.all {
+		if slices.ContainsFunc(c.codexActors, func(a string) bool { return a != "" }) {
+			if visitingActors != nil {
+				visitingActors(c)
+			}
+			ps.visitChunk(&rows, c, &r, func(_ timedRef, r *Row) { fn(r) })
+		}
+	}
+}
+
+// visitingActors, in tests, is told each chunk visitActors reads.
+var visitingActors func(*rowChunk)
 
 // visitChunk is visit of c's rows alone, read through rows into r.
 func (ps *pairedRows) visitChunk(rows *chunkRows, c *rowChunk, r *Row, fn func(timedRef, *Row)) {

@@ -1,7 +1,6 @@
 // The sponsors' own links on usemagpie.ai's "Sponsored by" and in the
-// READMEs' Sponsors row. Neither page links a sponsor directly: each goes
-// to usemagpie.ai/go/<id>/<where>, which counts the click and sends the
-// browser here (worker.js), so a sponsor's clicks can be told per place.
+// READMEs' Sponsors row. Both pages link directly, without recording the
+// visit or attaching attribution. Legacy /go links still redirect here.
 //
 //   id     a-z, 0-9 and "-"; the same as the sponsor's partners.js id when
 //          it has an in-app seat too (whose /go links are keys and site)
@@ -19,4 +18,6 @@ export const SPONSORS = [
   { id: "apikeyfan", readme: "https://apikey.fan/" },
   { id: "wandapi", readme: "https://wandapi.ai/" },
   { id: "fastai", home: "https://www.fastaitoken.com/register" },
+  { id: "soleapi", home: "https://soleapi.com/" },
+  { id: "aigocode", home: "https://www.aigocode.net/", readme: "https://www.aigocode.net/" },
 ];

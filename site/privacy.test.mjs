@@ -2,6 +2,26 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { PARTNERS } from "./partners.js";
+import { SPONSORS } from "./sponsors.js";
+import { readFileSync } from "node:fs";
+
+test("privacy: public sponsor links bypass the deployed tracking redirector", () => {
+  for (const path of ["../README.md", "../README.zh-CN.md", "./public/index.html"]) {
+    const text = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /href="(?:https:\/\/usemagpie\.ai)?\/go\//, path);
+  }
+});
+
+test("privacy: sponsor destinations carry no referral or campaign attribution", () => {
+  for (const sponsor of SPONSORS) {
+    for (const where of ["home", "readme"]) {
+      if (!sponsor[where]) continue;
+      const url = new URL(sponsor[where]);
+      assert.equal(url.search, "", `${sponsor.id}/${where} has campaign parameters`);
+      assert.doesNotMatch(url.pathname, /\/(?:r|ref|invite)\//i, `${sponsor.id}/${where} has a referral path`);
+    }
+  }
+});
 
 test("privacy: partner requests, redirects and HTML send no analytics", async (t) => {
   const previous = globalThis.fetch;
