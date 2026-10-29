@@ -3090,7 +3090,7 @@ In `~/.cache/magpie`:
 
 Removed in this privacy build. No install identifier, daily activity batch or partner impression/click/add events are collected or uploaded. Automatic release checks and release-note downloads are disabled. The default partner feed is off; an explicitly configured feed remains available. The website source has no analytics sender or injected beacon; partner links are direct and old redirects add no referral parameter.
 
-Request archives are optional and local-only. The old remote archive setting cannot enable capture or S3 uploads. Explicitly configured backups remain passphrase-encrypted. Icons are fetched directly from their public HTTPS origin, which can see the caller IP; full icon URLs are not sent to a magpie proxy. Public catalog downloads and provider authentication/model traffic still work. External plugins can make their own requests. The GUI uses Microsoft WebView2; this source cleanup does not claim to disable Microsoft runtime diagnostics. The CLI build avoids WebView2.
+Request archives are optional and local-only. The old remote archive setting cannot enable capture or S3 uploads. Explicitly configured backups remain passphrase-encrypted. Plugin pictures use embedded data or existing local caches; listing plugins never downloads their remote icons. Explicit icon imports and explicitly enabled partner feeds can fetch public HTTPS origins, which see the caller IP; full icon URLs are not sent to a magpie proxy. Public catalog downloads and provider authentication/model traffic still work. External plugins can make their own requests. The GUI uses Microsoft WebView2; this source cleanup does not claim to disable Microsoft runtime diagnostics. The CLI build avoids WebView2.
 
 ## Community
 

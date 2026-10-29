@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker from "./worker.js";
+import worker, { served } from "./worker.js";
 import { PARTNERS } from "./partners.js";
 import { SPONSORS } from "./sponsors.js";
 import { readFileSync } from "node:fs";
@@ -23,6 +23,21 @@ test("privacy: sponsor destinations carry no referral or campaign attribution", 
   }
 });
 
+test("privacy: partner and regional destinations carry no attribution", async (t) => {
+  for (const partner of PARTNERS) {
+    for (const entry of [partner, ...(partner.regions || [])]) {
+      for (const where of ["keysUrl", "website"]) {
+        if (!entry[where]) continue;
+        await t.test(`${partner.id}/${entry.id || "default"}/${where}`, () => {
+          const url = new URL(entry[where]);
+          assert.equal(url.search, "", "destination has campaign parameters");
+          assert.doesNotMatch(url.pathname, /\/(?:r|ref|invite)\//i, "destination has a referral path");
+        });
+      }
+    }
+  }
+});
+
 test("privacy: partner requests, redirects and HTML send no analytics", async (t) => {
   const previous = globalThis.fetch;
   const outbound = [];
@@ -37,8 +52,17 @@ test("privacy: partner requests, redirects and HTML send no analytics", async (t
   const env = { ASSETS: { fetch: async () => new Response(html, { headers: { "Content-Type": "text/html" } }) } };
   const ask = (path) => worker.fetch(new Request("https://usemagpie.ai" + path, { headers: { "Accept-Language": "en" } }), env, ctx);
   assert.equal((await ask("/api/partners")).status, 200);
-  const partner = PARTNERS.find((p) => p.keysUrl || p.website);
-  if (partner) assert.equal((await ask(`/go/${partner.id}/${partner.keysUrl ? "keys" : "site"}`)).status, 302);
+  for (const partner of served(PARTNERS, 0)) {
+    for (const entry of [partner, ...(partner.regions || [])]) {
+      for (const [field, path] of [["keysUrl", "keys"], ["website", "site"]]) {
+        if (!entry[field]) continue;
+        const region = entry === partner ? "" : "/" + entry.id;
+        const response = await ask(`/go/${partner.id}/${path}${region}`);
+        assert.equal(response.status, 302);
+        assert.equal(response.headers.get("Location"), entry[field]);
+      }
+    }
+  }
   for (const path of ["/", "/docs/privacy"]) {
     const response = await ask(path);
     assert.equal(response.status, 200);

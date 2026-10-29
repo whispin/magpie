@@ -8,7 +8,11 @@ import (
 
 func TestPrivacyPresetLinksHaveNoAttribution(t *testing.T) {
 	for _, p := range presets {
-		for _, raw := range []string{p.Website, p.KeysURL} {
+		links := []string{p.Website, p.KeysURL}
+		for _, r := range p.Regions {
+			links = append(links, r.Website, r.KeysURL)
+		}
+		for _, raw := range links {
 			if raw == "" {
 				continue
 			}

@@ -20,9 +20,8 @@
 //                          a sponsor's link from the home page or the
 //                          READMEs (sponsors.js), without counting
 //   /api/icon?url=<https URL>
-//                          a picture a plugin, market or import link names,
-//                          fetched here so its host sees Cloudflare, not the
-//                          user (the app fetches every remote icon this way)
+//                          legacy picture proxy for explicit site callers;
+//                          the app never automatically fetches plugin icons
 //   /download              the Apple Silicon dmg
 //   /download/mac-arm64    the same;  /download/mac-intel  the Intel dmg
 //   /download/windows      the Windows app (x64);  /download/windows-arm64
@@ -189,9 +188,8 @@ export function goTarget(list, id, what, region) {
   return r ? r[field] || p[field] || "" : "";
 }
 
-// sponsorTarget is where a sponsor's /go link sends the browser: the link
-// sponsors.js has for that place, as it is (its own ref is how the sponsor
-// counts us).
+// sponsorTarget is where a sponsor's old /go link sends the browser:
+// the direct link sponsors.js has for that place, without attribution.
 export function sponsorTarget(list, id, where) {
   const s = list.find((x) => x.id === id);
   if (!s || (where !== "home" && where !== "readme")) return "";
@@ -790,11 +788,8 @@ async function checksums(tag) {
 
 // ---- icons ------------------------------------------------------------------
 
-// An icon a plugin's package.json, a market listing or an import link names
-// is fetched here, not by the app, so its host learns nothing about who
-// looks: a plugin author's https picture would otherwise see the IP of
-// everyone who opened Discover. Nothing of the asker's request is passed
-// on, only the picture comes back, and Cloudflare keeps it a day.
+// The legacy proxy remains for explicit site callers. The app never fetches
+// plugin icons during listing; it uses embedded images and existing caches.
 export const ICON_MAX = 1 << 20; // the app's MaxIcon
 
 export async function icon(raw) {
