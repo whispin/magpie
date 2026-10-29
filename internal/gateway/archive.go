@@ -50,13 +50,31 @@ type wire struct {
 	body         []byte // the request's, until it is written to reqFull
 	reqFull      *spool
 	res          *captureResponseWriter
-	to           *DiskArchive
+	to           Putter
 }
+
+// Putter writes one archive entry. DiskArchive implements it.
+type Putter interface {
+	Put(ctx context.Context, name string, data []byte) error
+}
+
+// ArchiveBucket is nil in production. Tests may set it to capture
+// archive output in memory without touching the filesystem.
+var ArchiveBucket func() (Putter, bool)
 
 // archiveDest is local only. A synced RequestArchive setting never
 // enables recording on this computer or uploads a conversation.
-func archiveDest() (*DiskArchive, bool) {
-	if settings.Load().RequestArchiveLocal {
+func archiveDest() (Putter, bool) {
+	s := settings.Load()
+	if !s.RequestArchive && !s.RequestArchiveLocal {
+		return nil, false
+	}
+	if ArchiveBucket != nil {
+		if b, ok := ArchiveBucket(); ok && b != nil {
+			return b, s.RequestArchive
+		}
+	}
+	if s.RequestArchiveLocal {
 		return LocalArchive(), true
 	}
 	return nil, false

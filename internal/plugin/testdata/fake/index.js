@@ -184,7 +184,11 @@ export const FakePlugin = async ({ client }) => ({
         }),
       },
     ],
-    loader: async (getAuth, provider) => ({
+    loader: async (getAuth, provider) => {
+      // $FAKE_LOAD_WAIT: the loader takes that many ms (a sign-in renewed
+      // on a slow line), as a cold host's first request waits for it
+      if (process.env.FAKE_LOAD_WAIT) await new Promise((r) => setTimeout(r, Number(process.env.FAKE_LOAD_WAIT)))
+      return {
       apiKey: "dummy",
       baseURL: process.env.FAKE_BASE,
       async fetch(url, init) {
@@ -206,13 +210,26 @@ export const FakePlugin = async ({ client }) => ({
         // where magpie said the agent works, as the plugin read it; its own
         // headers go on too, as a plugin that sends on what it got sends
         // them, for the host to take off
-        for (const k of ["x-magpie-work-dir", "x-magpie-work-git"]) if (h.has(k)) h.set("x-saw-" + k.slice(9), h.get(k))
+        for (const k of ["x-magpie-work-dir", "x-magpie-work-git", "x-magpie-fallback"]) if (h.has(k)) h.set("x-saw-" + k.slice(9), h.get(k))
+        // $FAKE_QUEUE: that model is queued at the vendor, as Qoder's free
+        // models are: waited out (here until magpie gives up) unless magpie
+        // said it needn't be, then said at once with the queue's 503
+        if (process.env.FAKE_QUEUE && typeof init.body === "string" && JSON.parse(init.body).model === process.env.FAKE_QUEUE) {
+          if (h.get("x-magpie-fallback") === "1") {
+            return new Response(JSON.stringify({ error: { message: `FakeCo queued the request for ${process.env.FAKE_QUEUE}; try again in 30s`, type: "queued" } }), { status: 503, headers: { "content-type": "application/json", "retry-after": "30" } })
+          }
+          await new Promise((_, no) => {
+            const t = setTimeout(() => no(new Error("FakeCo's queue gave up")), 300e3)
+            init.signal?.addEventListener("abort", () => (clearTimeout(t), no(init.signal.reason)))
+          })
+        }
         // $FAKE_H2: the request goes on node:http2 to that origin, as
         // Cursor's plugin runs its chats
         if (process.env.FAKE_H2) return h2(process.env.FAKE_H2, new URL(url).pathname)
         return fetch(url, { ...init, headers: h })
       },
-    }),
+    }
+    },
     // magpie's: the account's allowance; "full@fake" has used its five
     // hours, which count only fake-claude
     usage: async (getAuth) => {
@@ -267,13 +284,21 @@ export const FakePlugin = async ({ client }) => ({
     // account's name/uid, so two of one name tell apart), and the
     // answer said by the key: ck-claim gives 50 on a 3-day streak, ck-done
     // is in already, ck-captcha is asked a captcha, ck-throw can't reach
-    // the vendor, ck-odd answers no outcome magpie knows
+    // the vendor, ck-odd answers no outcome magpie knows, and ck-until
+    // answers what the test wrote to <FAKE_CHECKIN>.until ({outcome, until})
     ...(process.env.FAKE_CHECKIN
       ? {
           checkin: async (getAuth) => {
             const a = await getAuth()
             const fs = await import("node:fs")
             fs.appendFileSync(process.env.FAKE_CHECKIN, (a.key ?? (a.uid ? a.accountId + "/" + a.uid : a.accountId) ?? "") + "\n")
+            // $FAKE_CHECKIN_URL: the vendor's check-in, asked at
+            // <url>/<key>; a press it doesn't answer 200 failed (#2777)
+            if (process.env.FAKE_CHECKIN_URL) {
+              const r = await fetch(process.env.FAKE_CHECKIN_URL + "/" + a.key)
+              if (!r.ok) throw new Error(`FakeCo's check-in answered ${r.status}`)
+              return { outcome: "claimed", credit: 1 }
+            }
             switch (a.key) {
               case "ck-claim":
                 return { outcome: "claimed", credit: 50, streak: 3 }
@@ -285,6 +310,8 @@ export const FakePlugin = async ({ client }) => ({
                 throw new Error("FakeCo's check-in is down")
               case "ck-odd":
                 return { outcome: "yes", message: "the daily credits were refreshed" }
+              case "ck-until":
+                return JSON.parse(fs.readFileSync(process.env.FAKE_CHECKIN + ".until", "utf8"))
             }
             return { outcome: "inactive" }
           },

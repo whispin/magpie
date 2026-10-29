@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
@@ -263,4 +264,29 @@ func keys(m map[string][]byte) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// memBucket is an in-memory archive bucket for tests.
+type memBucket struct {
+	mu   sync.Mutex
+	objs map[string][]byte
+	err  error
+}
+
+func (b *memBucket) Put(_ context.Context, name string, data []byte) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.err != nil {
+		return b.err
+	}
+	b.objs[name] = append([]byte(nil), data...)
+	return nil
+}
+
+// archiveTo sets ArchiveBucket to return b for the duration of the test.
+func archiveTo(t *testing.T, b *memBucket) {
+	t.Helper()
+	was := ArchiveBucket
+	ArchiveBucket = func() (Putter, bool) { return b, true }
+	t.Cleanup(func() { ArchiveBucket = was })
 }

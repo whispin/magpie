@@ -1,9 +1,12 @@
 package gui
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,7 +40,7 @@ func quick(t *testing.T, busy *fakeBusy, u *updater) {
 	t.Setenv("MAGPIE_UPDATE_FEED", "http://127.0.0.1:1/") // never the real one
 	oldBusy, oldSettle, oldMost, oldTick, oldRecheck := gatewayBusy, idleSettle, waitMost, waitTick, waitRecheck
 	gatewayBusy, idleSettle, waitMost, waitTick = busy.get, 80*time.Millisecond, time.Minute, 5*time.Millisecond
-	waitRecheck = func(*updater) {}
+	waitRecheck = func(*updater, bool) {}
 	t.Cleanup(func() {
 		u.cancelWait()
 		u.loops.Wait()
@@ -118,7 +121,7 @@ func TestRestartWhenIdle(t *testing.T) {
 	var told atomic.Int32
 	u.onWait = func() { told.Add(1) }
 	var restarts atomic.Int32
-	u.waitIdle(func() bool { restarts.Add(1); return true })
+	u.waitIdle(func() bool { restarts.Add(1); return true }, true)
 	time.Sleep(40 * time.Millisecond)
 	if restarts.Load() != 0 {
 		t.Fatal("restarted while streaming")
@@ -149,7 +152,7 @@ func TestRestartWhenIdle(t *testing.T) {
 	u.loops.Wait()
 	waitMost = 40 * time.Millisecond
 	busy.set(gateway.Busy{Requests: 1})
-	u.waitIdle(func() bool { restarts.Add(1); return true })
+	u.waitIdle(func() bool { restarts.Add(1); return true }, true)
 	eventually(t, "never gave up", func() bool { return u.json().GaveUp })
 	if j := u.json(); j.Waiting || restarts.Load() != 1 || j.Busy == nil {
 		t.Fatalf("gave up: %+v, %d restarts", j, restarts.Load())
@@ -158,6 +161,64 @@ func TestRestartWhenIdle(t *testing.T) {
 
 // Versions out while a restart waits collapse into the newest: the restart
 // is into the last one, downloaded once the gateway is idle, not into each.
+func TestRestartWhenIdleIntoTheNewest(t *testing.T) {
+	busy := &fakeBusy{}
+	u := &updater{}
+	quick(t, busy, u)
+	waitRecheck = (*updater).recheck
+	body := []byte("new magpie")
+	sum := sha256.Sum256(body)
+	var latest atomic.Value
+	latest.Store("0.1.11")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/asset" {
+			w.Write(body)
+			return
+		}
+		json.NewEncoder(w).Encode(update.Release{Version: latest.Load().(string), Assets: map[string]update.Asset{
+			update.BinaryAsset(): {URL: "http://" + r.Host + "/asset", SHA256: hex.EncodeToString(sum[:])},
+		}})
+	}))
+	defer srv.Close()
+	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL)
+	old := Version
+	Version = "0.1.10"
+	defer func() { Version = old }()
+	exe, err := update.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.exe = exe
+	u.self, _ = os.Stat(exe)
+	defer os.Remove(exe + ".new")
+	u.check()
+	if j := u.json(); j.State != "ready" || j.Latest != "0.1.11" {
+		t.Fatalf("%+v", j)
+	}
+	busy.set(gateway.Busy{Requests: 1})
+	into := make(chan string, 4)
+	u.waitIdle(func() bool {
+		u.mu.Lock()
+		into <- u.latest.Version
+		u.mu.Unlock()
+		return true
+	}, false)
+	latest.Store("0.1.12")
+	time.Sleep(30 * time.Millisecond)
+	latest.Store("0.1.13")
+	busy.set(gateway.Busy{})
+	select {
+	case v := <-into:
+		if v != "0.1.13" {
+			t.Fatalf("restarted into %s", v)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("never restarted: %+v", u.json())
+	}
+	if j := u.json(); j.State != "ready" || j.Latest != "0.1.13" {
+		t.Fatalf("%+v", j)
+	}
+}
 
 // The tray's item, while a restart waits, restarts at once and says what
 // that cuts short.
