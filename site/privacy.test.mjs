@@ -86,7 +86,7 @@ test("privacy: partner requests, redirects and HTML send no analytics", async (t
       assert.equal(response.headers.get("Location"), sponsor[where]);
     }
   }
-  for (const path of ["/", "/docs/privacy", "/docs/zh/privacy", "/docs/ja/privacy", "/docs/mcp", "/docs/zh/mcp", "/docs/ja/mcp"]) {
+  for (const path of ["/", "/docs/privacy", "/docs/zh/privacy", "/docs/ja/privacy", "/docs/mcp-router", "/docs/zh/mcp-router", "/docs/ja/mcp-router"]) {
     const response = await ask(path);
     assert.equal(response.status, 200);
     assert.equal(await response.text(), html, "HTML must not gain analytics scripts");

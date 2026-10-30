@@ -17,3 +17,9 @@ func Settled() {}
 // forwards is false: a companion must name this executable, not an
 // installed copy whose privacy provenance is unknown.
 func forwards(exe string) bool { return false }
+
+// File helpers also used by explicit staging and companion maintenance.
+var (
+	downloadFolder = isDownloadFolder
+	fileVersion    = exeVersion
+)

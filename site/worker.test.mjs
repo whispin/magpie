@@ -160,6 +160,18 @@ test("docs: the bare docs paths open each language's guide", async () => {
   }
 });
 
+test("docs: the MCP hub's old pages go to the MCP router's, keeping the query", async () => {
+  const env = { ASSETS: { fetch: async () => new Response("asset") } };
+  for (const [from, to] of [["/docs/mcp-hub", "/docs/mcp-router"], ["/docs/mcp-hub.html", "/docs/mcp-router"], ["/docs/zh/mcp-hub/", "/docs/zh/mcp-router"], ["/docs/ja/mcp-hub.html?x=1", "/docs/ja/mcp-router?x=1"]]) {
+    const res = await worker.fetch(new Request("https://usemagpie.ai" + from), env, ctx);
+    assert.equal(res.status, 301, from);
+    const got = new URL(res.headers.get("Location"));
+    assert.equal(got.pathname + got.search, to, from);
+  }
+  const res = await worker.fetch(new Request("https://usemagpie.ai/docs/mcp-router"), env, ctx);
+  assert.equal(await res.text(), "asset");
+});
+
 // #661: the update window showed no notes while GitHub's API limited the
 // worker, and the failure was kept for five minutes.
 const ask = (path, env = {}) => worker.fetch(new Request("https://usemagpie.ai" + path), env, ctx);
@@ -256,6 +268,49 @@ test("download: a platform's link goes to that asset of the latest release", asy
   assert.equal(res.status, 302);
   assert.equal(res.headers.get("Location"), "https://dl/x");
   assert.equal((await ask("/download/nothing-like-it")).status, 404);
+});
+
+test("privacy: download and install script requests do not upload events", async (t) => {
+  const previous = globalThis.fetch;
+  const outbound = [];
+  globalThis.fetch = async (url, init) => {
+    outbound.push(String(url));
+    return previous(url, init);
+  };
+  t.after(() => { globalThis.fetch = previous; });
+  const pending = [];
+  const context = { waitUntil: (promise) => pending.push(promise) };
+  const env = { ASSETS: { fetch: async () => new Response("#!/bin/sh\n") } };
+  for (const method of ["GET", "HEAD"]) {
+    const request = new Request("https://usemagpie.ai/download/linux", { method, headers: { "User-Agent": "curl/8.7.1" } });
+    request.cf = { country: "BR" };
+    const response = await worker.fetch(request, env, context);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("Location"), "https://dl/x");
+  }
+  const response = await worker.fetch(new Request("https://usemagpie.ai/install.sh"), env, context);
+  assert.equal(await response.text(), "#!/bin/sh\n");
+  await Promise.all(pending);
+  assert.ok(outbound.every((url) => new URL(url).hostname === "api.github.com" || url === "https://github.com/yetone/magpie-releases/releases/latest" || url === "https://github.com/yetone/magpie-releases/releases.atom" || url.endsWith("/SHA256SUMS")), "download handling sent visitor data to a collector");
+});
+
+test("privacy: removed analytics relay paths never forward visitor requests", async (t) => {
+  const previous = globalThis.fetch;
+  const outbound = [];
+  globalThis.fetch = async (url) => { outbound.push(String(url)); return new Response("unexpected collector"); };
+  t.after(() => { globalThis.fetch = previous; });
+  const pending = [];
+  const env = { ASSETS: { fetch: async () => new Response("not found", { status: 404 }) } };
+  for (const path of ["/r/e/?ip=0", "/r/static/array.js", "/r/array/phc_x/config.js", "/r/flags/?v=2"]) {
+    const response = await worker.fetch(new Request("https://usemagpie.ai" + path, {
+      method: path.startsWith("/r/e/") ? "POST" : "GET",
+      ...(path.startsWith("/r/e/") && { body: "visitor event" }),
+      headers: { Cookie: "lang=zh", "CF-Connecting-IP": "203.0.113.7", "User-Agent": "Mozilla/5.0" },
+    }), env, { waitUntil: (promise) => pending.push(promise) });
+    assert.equal(response.status, 404, path);
+  }
+  await Promise.all(pending);
+  assert.deepEqual(outbound, [], "visitor requests reached a collector");
 });
 
 test("docs: an English docs page sends a browser that prefers Chinese or Japanese to its own, until a language is picked", async () => {
