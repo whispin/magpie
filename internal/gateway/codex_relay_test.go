@@ -171,6 +171,30 @@ func TestPrivacyCodexRelayRefusesEveryMaskedRequest(t *testing.T) {
 	}
 }
 
+func TestCodexRelayKeepsUnmaskedCompactAndSearch(t *testing.T) {
+	fresh(t)
+	up := newRelayUp(t)
+	h := CodexRelay()
+	for _, c := range []struct{ path, body string }{
+		{"/responses/compact", `{"model":"gpt-5.5","input":"hi"}`},
+		{"/alpha/search", `{"query":"public documentation"}`},
+		{"/telemetry-example", `{"input":"not the telemetry endpoint"}`},
+	} {
+		rec := relayDo(h, "POST", "127.0.0.1:3425", CodexPath+c.path, c.body,
+			map[string]string{"Authorization": "Bearer chatgpt-token", "Content-Type": "application/json"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.path, rec.Code, rec.Body.String())
+		}
+		got := up.sent()
+		if last := got[len(got)-1]; last.path != "/backend-api/codex"+c.path || last.auth != "Bearer chatgpt-token" {
+			t.Fatalf("%s forwarded as %+v", c.path, last)
+		}
+	}
+	if len(up.sent()) != 3 {
+		t.Fatalf("upstream got %d requests", len(up.sent()))
+	}
+}
+
 func TestCodexRelayOnlyThisComputer(t *testing.T) {
 	fresh(t)
 	up := newRelayUp(t)
