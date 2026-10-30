@@ -5,6 +5,11 @@ import { PARTNERS } from "./partners.js";
 import { SPONSORS } from "./sponsors.js";
 import { readFileSync } from "node:fs";
 
+test("privacy: worker source contains no analytics or session recording sender", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /posthog\.init|static\.cloudflareinsights\.com|session_recording|enable_heatmaps/i);
+});
+
 test("privacy: public sponsor links bypass the deployed tracking redirector", () => {
   for (const path of ["../README.md", "../README.zh-CN.md", "./public/index.html"]) {
     const text = readFileSync(new URL(path, import.meta.url), "utf8");
