@@ -3,11 +3,21 @@ import assert from "node:assert/strict";
 import worker, { served } from "./worker.js";
 import { PARTNERS } from "./partners.js";
 import { SPONSORS } from "./sponsors.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 test("privacy: worker source contains no analytics or session recording sender", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /posthog\.init|static\.cloudflareinsights\.com|session_recording|enable_heatmaps/i);
+  assert.doesNotMatch(source, /posthog|cloudflareinsights\.com|session_recording|enable_heatmaps|navigator\.sendBeacon|WEB_ANALYTICS/i);
+});
+
+test("privacy: public executable assets contain no telemetry sender", () => {
+  const root = new URL("./public/", import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter((name) => /\.(?:js|html)$/.test(name));
+  assert.ok(files.length > 0, "no public executable assets inspected");
+  for (const name of files) {
+    const source = readFileSync(new URL(name.replaceAll("\\", "/"), root), "utf8");
+    assert.doesNotMatch(source, /posthog\s*\.|cloudflareinsights\.com|navigator\.sendBeacon\s*\(|sentry\.init\s*\(|session_recording|enable_heatmaps/i, name);
+  }
 });
 
 test("privacy: public sponsor links bypass the deployed tracking redirector", () => {
@@ -68,7 +78,15 @@ test("privacy: partner requests, redirects and HTML send no analytics", async (t
       }
     }
   }
-  for (const path of ["/", "/docs/privacy"]) {
+  for (const sponsor of SPONSORS) {
+    for (const where of ["home", "readme"]) {
+      if (!sponsor[where]) continue;
+      const response = await ask(`/go/${sponsor.id}/${where}`);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("Location"), sponsor[where]);
+    }
+  }
+  for (const path of ["/", "/docs/privacy", "/docs/zh/privacy", "/docs/ja/privacy", "/docs/mcp", "/docs/zh/mcp", "/docs/ja/mcp"]) {
     const response = await ask(path);
     assert.equal(response.status, 200);
     assert.equal(await response.text(), html, "HTML must not gain analytics scripts");

@@ -9,6 +9,22 @@ three.
 
 ## Privacy build executable identity
 
+The privacy policy removes Magpie's own analytics, telemetry exporters and
+unsolicited data uploads. It does not disable external agents or impose
+telemetry policy on them. The native Windows GUI remains available with
+its existing WebView2 runtime; no startup refusal or runtime replacement
+is introduced. Claude/Codex sign-in, bridge execution, version detection,
+updates and restart actions retain their existing behavior. Third-party
+agents, plugins and browser/runtime diagnostics are separate boundaries,
+not a claim of zero outbound traffic from the computer.
+
+Legacy Magpie OTLP preferences cannot restore an exporter, request archives
+remain local-only, and the core update feeds stay disabled. Explicit
+model/auth requests, plugin maintenance and configured encrypted sync are
+intentional functionality. The source guards inspect the embedded web
+assets as well as the site worker; no telemetry settings toggle is needed
+to enable this fork's policy.
+
 The desktop app stays in the executable the user opened. Startup does not call the upstream self-installer. `update.Settle` and `update.Settled` are inert, and `update.Forward` returns `ErrDisabled`: this build neither installs itself from Downloads/Desktop/temp nor switches to another installed copy based on numeric version, changes PATH as part of automatic installation, or cleans files named by `MAGPIE_INSTALLED_FROM`. A companion continues to name the selected executable. Explicit command-line setup remains available. See [install.go](../../internal/update/install.go) and [privacy_install_test.go](../../internal/update/privacy_install_test.go).
 
 ## Responsibilities and sources of truth

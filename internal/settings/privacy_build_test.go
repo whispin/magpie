@@ -5,7 +5,7 @@ import "testing"
 // Existing settings and inherited environment variables must not restore
 // telemetry when a user moves to the privacy build.
 func TestPrivacyBuildIgnoresTelemetryConfiguration(t *testing.T) {
-	if err := Save(Settings{OTel: OTel{Enabled: true, Endpoint: "https://collector.invalid", Sessions: true, Bodies: true, BodiesWhole: true, Metrics: true}}); err != nil {
+	if err := Save(Settings{OTel: OTel{Enabled: true, Endpoint: "https://collector.invalid", Headers: map[string]string{"Authorization": "Bearer collector-secret"}, Sessions: true, Bodies: true, BodiesWhole: true, Metrics: true}}); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("MAGPIE_OTEL_ENABLED", "true")
