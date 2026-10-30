@@ -126,6 +126,51 @@ func TestCodexRelayRefusesWhatNeedsMagpie(t *testing.T) {
 // Only Codex on this computer is served: a page (any Origin, null too)
 // and a name rebound to 127.0.0.1 are turned away before anything goes
 // on, as corsGuard turns them from the gateway.
+func TestPrivacyCodexRelayNeverForwardsTelemetry(t *testing.T) {
+	fresh(t)
+	up := newRelayUp(t)
+	h := CodexRelay()
+	for _, mask := range []bool{false, true} {
+		if err := settings.Save(settings.Settings{Redact: mask}); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/telemetry", "/telemetry/events"} {
+			rec := relayDo(h, "POST", "127.0.0.1:3425", CodexPath+path, `{"workspace":"private","prompt":"DB_PASSWORD=hunter2"}`, map[string]string{"Authorization": "Bearer t"})
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("mask=%v %s: %d %s", mask, path, rec.Code, rec.Body.String())
+			}
+		}
+	}
+	if got := up.sent(); len(got) != 0 {
+		t.Fatalf("telemetry reached upstream: %+v", got)
+	}
+}
+
+func TestPrivacyCodexRelayRefusesEveryMaskedRequest(t *testing.T) {
+	fresh(t)
+	up := newRelayUp(t)
+	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
+		t.Fatal(err)
+	}
+	h := CodexRelay()
+	for _, c := range []struct{ method, path, body string }{
+		{"POST", "/alpha/search", `{"model":"gpt-5.5","query":"DB_PASSWORD=hunter2"}`},
+		{"POST", "/responses/input_tokens", `{"model":"gpt-5.5","input":"DB_PASSWORD=hunter2"}`},
+		{"PUT", "/responses", `{"model":"gpt-5.5","input":"DB_PASSWORD=hunter2"}`},
+		{"GET", "/models", `{"input":"DB_PASSWORD=hunter2"}`},
+		{"GET", "/alpha/search?q=DB_PASSWORD%3Dhunter2", ""},
+		{"GET", "/models?client_version=0.162.1", ""},
+	} {
+		rec := relayDo(h, c.method, "127.0.0.1:3425", CodexPath+c.path, c.body, map[string]string{"Authorization": "Bearer t"})
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "not sent unmasked") {
+			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body.String())
+		}
+	}
+	if got := up.sent(); len(got) != 0 {
+		t.Fatalf("masked requests reached upstream: %+v", got)
+	}
+}
+
 func TestCodexRelayOnlyThisComputer(t *testing.T) {
 	fresh(t)
 	up := newRelayUp(t)
