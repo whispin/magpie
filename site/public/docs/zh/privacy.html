@@ -72,7 +72,7 @@
 <main class="wrap doc">
   <aside class="toc"><p>Privacy</p><a href="#overview">Privacy build</a></aside>
 
-  <article><p class="eyebrow" id="overview">Docs - Privacy</p><h1>隐私构建</h1><p class="lede">此构建移除了每日统计、合作商事件、PostHog、网站统计、遥测导出、自动发布检查和远端请求正文存档。旧配置及环境变量不能重新启用导出。</p><p>可选请求存档只留本机，包括配置 S3 同步时。明确配置的加密备份、供应商认证和模型请求仍可使用。公开目录、插件下载和第三方插件仍然联网。插件图标仅使用内嵌图片或已有本机缓存，不因展示插件后台下载。用户主动导入的图标可直接访问原始公共 HTTPS 主机，对方会看到客户端 IP；完整 URL 不发送给 magpie 中转。</p><p>Windows 桌面版使用 Microsoft WebView2，本次清理不保证微软运行时诊断关闭。CLI 版不使用 WebView2。未审计真实账号流量和第三方插件。</p></article>
+  <article><p class="eyebrow" id="overview">Docs - Privacy</p><h1>隐私构建</h1><p class="lede">此构建移除了每日统计、合作商事件、PostHog、网站统计、遥测导出、自动发布检查和远端请求正文存档。旧配置及环境变量不能重新启用导出。</p><p>可选请求存档只留本机，包括配置 S3 同步时。明确配置的加密备份、供应商认证和模型请求仍可使用。公开目录、插件下载和第三方插件仍然联网。插件图标仅使用内嵌图片或已有本机缓存，不因展示插件后台下载。用户主动导入的图标可直接访问原始公共 HTTPS 主机，对方会看到客户端 IP；完整 URL 不发送给 magpie 中转。</p><p>Windows 桌面版使用 Microsoft WebView2，本次清理不保证微软运行时诊断关闭。CLI 版不使用 WebView2。未审计真实账号流量和第三方插件。</p><p>应用会把它做了什么写进日志 <code>app.log</code>：macOS 上在 <code>~/Library/Logs/magpie</code>，Windows 上在 <code>%LOCALAPPDATA%\magpie\logs</code>，Linux 上在 <code>~/.local/state/magpie</code>（见 <a href="/docs/zh/start#log">magpie 的日志在哪里？</a>），只有你的用户能读。它记下 magpie 做了什么和遇到的错误，从不记密钥、提示词或回复，除非你发出去，否则只留在你的电脑上。它最多 5 MiB，另留一个更早的 <code>app.old.log</code>。随时可以删。</p></article>
 </main>
 
 <footer><div class="wrap">
