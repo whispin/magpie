@@ -1,5 +1,32 @@
 # Notes for coding agents
 
+## Mandatory privacy gate before every package
+
+Before every build intended for packaging or delivery, including after any
+upstream pull or merge, audit the final source and remove all Magpie-owned
+privacy-data uploads, telemetry and analytics/statistics reporting code.
+This is a source-removal requirement, not a settings-only opt-out.
+
+- Remove the collection/export pipelines, senders, relay/proxy routes,
+  analytics or session-recording injections, and their otherwise-unused
+  configuration and dependencies, including dormant or default-off paths.
+  Legacy compatibility stubs may remain only when inert and unable to
+  collect or transmit data through saved settings or environment variables.
+- Cover the Go application, embedded GUI/gateway assets, bundled modules
+  and site worker/public assets. Recheck existing privacy barriers after
+  merging upstream; keyword matches alone do not establish ownership or
+  whether a path uploads data.
+- Scope this policy to Magpie-owned collection and reporting. Preserve
+  native GUI, external Claude/Codex behavior, local-only usage displays,
+  intentional model/auth requests, plugin functionality and explicitly
+  configured encrypted sync. This is not a whole-machine zero-egress policy.
+- Build the deliverable only after relevant privacy regressions pass and
+  the audit accounts for every identified sender. Add a failing regression
+  for newly found upload/reporting paths before removing them, then verify
+  it passes. If a suspected path remains unresolved, stop packaging and
+  report the blocker rather than label the artifact privacy-clean. Record
+  the reviewed source revision, checks run and unverified limits.
+
 ## Subsystem design and review
 
 Before changing a documented subsystem, read its
