@@ -22,6 +22,10 @@
 //   /api/icon?url=<https URL>
 //                          legacy picture proxy for explicit site callers;
 //                          the app never automatically fetches plugin icons
+//   /docs/contributors, /docs/zh/contributors, /docs/ja/contributors
+//                          the contributors page, its table put in from
+//                          public/contributors/<lang>.html (credits-cli.mjs
+//                          wall, at each deploy)
 //   /download              the Apple Silicon dmg
 //   /download/mac-arm64    the same;  /download/mac-intel  the Intel dmg
 //   /download/windows      the Windows app (x64);  /download/windows-arm64
@@ -136,7 +140,7 @@ export default {
       // a page not written in that language yet stays English
       if (DOC_LANGS.includes(lang) && (await env.ASSETS.fetch(new Request(new URL(there, url), { method: "HEAD" }))).ok)
         return new Response(null, { status: 302, headers: { Location: there + url.search, ...vary } });
-      const res = await env.ASSETS.fetch(req);
+      const res = await withWall(await env.ASSETS.fetch(req), env, url);
       const out = new Response(res.body, res);
       out.headers.append("Vary", "Accept-Language, Cookie");
       out.headers.set("Cache-Control", "no-cache");
@@ -159,7 +163,7 @@ export default {
       out.headers.append("Vary", "Accept-Language, Cookie");
       return out;
     }
-    return env.ASSETS.fetch(req);
+    return withWall(await env.ASSETS.fetch(req), env, url);
   },
   // the cron (wrangler.jsonc's triggers) keeps the ledger the Stable
   // channel is chosen from
@@ -256,6 +260,22 @@ function translate(res, lang) {
       },
     });
   return rw.transform(out);
+}
+
+// The contributors page: its #wall gets the table credits-cli.mjs rendered
+// for that language at deploy. Without it (a deploy that couldn't build
+// it) the page keeps the line it is written with.
+const WALL_PAGE = /^\/docs\/(?:(zh|ja)\/)?contributors(?:\.html)?$/;
+export async function withWall(res, env, url) {
+  const m = url.pathname.match(WALL_PAGE);
+  if (!m || !res.ok || !(res.headers.get("Content-Type") || "").startsWith("text/html")) return res;
+  let table = "";
+  try {
+    const got = await env.ASSETS.fetch(new Request(new URL(`/contributors/${m[1] || "en"}.html`, url)));
+    if (got.ok) table = await got.text();
+  } catch {}
+  if (!table.includes("<table")) return res;
+  return new HTMLRewriter().on("#wall", { element: (el) => el.setInnerContent(table, { html: true }) }).transform(res);
 }
 
 // How long answers are kept. A whole answer (from GitHub's API) for TTL; a
