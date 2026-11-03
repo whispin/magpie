@@ -1,12 +1,12 @@
-// Package update keeps magpie current. Builds are published as GitHub
-// releases of yetone/magpie-releases; usemagpie.ai/api/latest describes the
-// newest one: its version, notes, and every file with its SHA-256.
+// Package update held the code that kept magpie current: the release feed,
+// the download, and the self-replacement. Update checking is removed from
+// this build: LatestIn and NotesBetween make no request, and the GUI's
+// updater reports only that this build does not check.
 //
-// The macOS app replaces its own bundle: the new zip is downloaded, checked
-// against its hash, unpacked, and accepted only if it is signed by the same
-// team as the app already installed. A bare binary (the terminal build,
-// and the desktop app on Windows and Linux) replaces itself the same way,
-// minus the signature.
+// The macOS app, when it did update, replaced its own bundle: the new zip
+// was downloaded, checked against its hash, unpacked, and accepted only if
+// it was signed by the same team as the app already installed. A bare
+// binary replaced itself the same way, minus the signature.
 package update
 
 import (
@@ -14,7 +14,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -38,17 +37,11 @@ import (
 	"github.com/yetone/magpie/internal/source"
 )
 
-// Site is magpie's home; its /api/latest is the update feed.
-const Site = "https://usemagpie.ai"
+// ErrDisabled reports that this build does not check for updates.
+var ErrDisabled = errors.New("update checks are disabled in this build")
 
-// Feed is where the newest release is described. MAGPIE_UPDATE_FEED points
-// it elsewhere, for testing an update against a local server.
-func Feed() string {
-	if f := os.Getenv("MAGPIE_UPDATE_FEED"); f != "" {
-		return f
-	}
-	return Site + "/api/latest"
-}
+// ReleasesPage lists the published builds, for a manual download.
+const ReleasesPage = "https://github.com/yetone/magpie-releases/releases"
 
 // Release is one published version.
 type Release struct {
@@ -80,31 +73,10 @@ func proxied() http.RoundTripper {
 // Latest asks the feed for the newest release, its notes in English.
 func Latest(ctx context.Context) (*Release, error) { return LatestIn(ctx, "") }
 
-// LatestIn asks the feed for the newest release, its notes in lang (see
-// InLang): the app's language, which What's new follows. On Settings'
-// Stable channel it is Stable's release (see Stable).
+// LatestIn is where this build would ask the feed for the newest release.
+// Update checking is removed, so it never makes a request.
 func LatestIn(ctx context.Context, lang string) (*Release, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", withChannel(withLang(Feed(), lang)), nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := source.Do(client, req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("update feed: %s", res.Status)
-	}
-	var r Release
-	if err := json.NewDecoder(res.Body).Decode(&r); err != nil {
-		return nil, fmt.Errorf("update feed: %w", err)
-	}
-	if parse(r.Version) == nil {
-		return nil, fmt.Errorf("update feed: no version")
-	}
-	r.Notes = InLang(r.Notes, lang)
-	return &r, nil
+	return nil, ErrDisabled
 }
 
 // Released reports whether v is a release version rather than a build from
@@ -1239,7 +1211,7 @@ func fetch(ctx context.Context, a Asset, path string) error {
 	if !strings.EqualFold(fileHash(path), a.SHA256) {
 		err = fmt.Errorf("%s does not match its checksum", name)
 		if u != a.URL {
-			err = fmt.Errorf("%s from the mirror %s does not match its checksum from %s; not installed", name, mirror, Site)
+			err = fmt.Errorf("%s from the mirror %s does not match its checksum from %s; not installed", name, mirror, ReleasesPage)
 		}
 		return fail(err)
 	}

@@ -22,9 +22,7 @@ import (
 func TestArchiveOnThisComputer(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	ArchiveBucket = func() (Putter, bool) { return nil, false } // sync to WebDAV, or none
-	t.Cleanup(func() { ArchiveBucket = was })
+
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	s := New()
 	rec := archivePost(t, s)
@@ -84,8 +82,7 @@ func TestArchiveOnThisComputer(t *testing.T) {
 func TestArchiveNeverOnDiskUnasked(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	t.Cleanup(func() { ArchiveBucket = was })
+
 	dir := filepath.Join(settings.Dir(), "request-archive")
 	onDisk := func() []string {
 		var got []string
@@ -99,7 +96,7 @@ func TestArchiveNeverOnDiskUnasked(t *testing.T) {
 	}
 
 	// off, as it is unless turned on
-	ArchiveBucket = func() (Putter, bool) { return nil, false }
+
 	s := New()
 	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 {
 		t.Fatalf("archived while off: %v", onDisk())
@@ -109,16 +106,10 @@ func TestArchiveNeverOnDiskUnasked(t *testing.T) {
 	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 {
 		t.Fatalf("the synced switch wrote to this computer: %v", onDisk())
 	}
-	// the local switch with a bucket there: the bucket's switch decides
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
-	settings.Save(settings.Settings{RequestArchiveLocal: true})
-	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 || len(b.objs) != 0 {
-		t.Fatalf("archived with the bucket's switch off: disk %v, bucket %v", onDisk(), keys(b.objs))
-	}
+	// A synced remote switch never overrides consent on this computer.
 	settings.Save(settings.Settings{RequestArchive: true, RequestArchiveLocal: true})
-	if archivePost(t, s); len(b.objs) != 1 || len(onDisk()) != 0 {
-		t.Fatalf("with a bucket: bucket %v, disk %v", keys(b.objs), onDisk())
+	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) == "" || len(onDisk()) != 1 {
+		t.Fatalf("local archive was not kept: %v", onDisk())
 	}
 }
 

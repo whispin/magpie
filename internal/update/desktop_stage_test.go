@@ -177,11 +177,10 @@ func TestStartClearsAnOlderDownloadBeside(t *testing.T) {
 // date, and Add (cliPlace's writeCom) still writes it.
 func TestNoCompanionPutBackOnTheDesktop(t *testing.T) {
 	f := newDesktopFixture(t)
-	was, wasDL, wasTo := comLauncher, downloadFolder, installTarget
-	t.Cleanup(func() { comLauncher, downloadFolder, installTarget = was, wasDL, wasTo })
+	was, wasDL := comLauncher, downloadFolder
+	t.Cleanup(func() { comLauncher, downloadFolder = was, wasDL })
 	comLauncher = []byte("MZ launcher")
 	downloadFolder = func(dir string) bool { return samePath(dir, f.desktop) }
-	installTarget = func() string { return "" } // runs where it is (portable, MAGPIE_NO_INSTALL)
 	t.Setenv("PATH", f.desktop)
 	com := filepath.Join(f.desktop, comName)
 	if err := EnsureCompanion(f.exe); err != nil || exists(com) {

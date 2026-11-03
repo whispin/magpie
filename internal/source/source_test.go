@@ -253,10 +253,7 @@ func (rt *recordedTransport) RoundTrip(req *http.Request) (*http.Response, error
 	}, nil
 }
 
-// A request to GitHub whose one credential is the user's token reaches a
-// mirror without it (#3923): the official address is asked with it, the
-// mirror never sees it. Any other credential, or a host other than
-// GitHub's, keeps the request official.
+// Credentials and potentially private repository paths stay official.
 func TestDoKeepsCredentialsOfficial(t *testing.T) {
 	t.Setenv("MAGPIE_MIRRORS", "on")
 	t.Setenv("MAGPIE_GITHUB_MIRROR", "https://gh.example")
@@ -280,13 +277,13 @@ func TestDoKeepsCredentialsOfficial(t *testing.T) {
 	}
 
 	rt, resp := send("https://api.github.com/repos/o/r", map[string]string{"Authorization": "Bearer secret"}, Do)
-	if fmt.Sprint(rt.requests) != "[https://api.github.com/repos/o/r https://gh.example/https://api.github.com/repos/o/r]" {
+	if fmt.Sprint(rt.requests) != "[https://api.github.com/repos/o/r]" {
 		t.Fatalf("requests = %q", rt.requests)
 	}
-	if rt.auth[0] != "Bearer secret" || rt.auth[1] != "" {
+	if len(rt.auth) != 1 || rt.auth[0] != "Bearer secret" {
 		t.Fatalf("Authorization = %q, want the token official only", rt.auth)
 	}
-	if resp.StatusCode != http.StatusOK || resp.Request.Header.Get("Authorization") != "" {
+	if resp.StatusCode != http.StatusBadGateway || resp.Request.Header.Get("Authorization") != "Bearer secret" {
 		t.Fatalf("answer %d, sent with %q", resp.StatusCode, resp.Request.Header.Get("Authorization"))
 	}
 

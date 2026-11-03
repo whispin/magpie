@@ -28,7 +28,6 @@ import (
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/shortcut"
-	"github.com/yetone/magpie/internal/stats"
 	"github.com/yetone/magpie/internal/update"
 	"github.com/yetone/magpie/internal/webview2env"
 )
@@ -329,19 +328,6 @@ func Run(version string, showMain bool, link string) error {
 	if devRole() == "backend" {
 		return devBackend(func(w Windows) http.Handler { return Handler(w, startBackend()) })
 	}
-	// Windows: the app opened from Downloads (or the Desktop, or a zip)
-	// opens the copy installed in the user's programs folder, putting
-	// itself there first, and Open at login opens that one from now on
-	if from, to := update.Settle(); to != "" {
-		err := update.Forward(from, to)
-		if err == nil {
-			if err := autostart.Repoint(from, to); err != nil {
-				log.Println("open at login:", err)
-			}
-			return nil
-		}
-		log.Println("install:", err)
-	}
 	// A restart to update on a Mac or Linux started this one beside the
 	// magpie before, which hands it the gateway (handover.go).
 	startExe, _ = update.Executable()
@@ -353,8 +339,6 @@ func Run(version string, showMain bool, link string) error {
 	// After an update off the Mac, the old process starts this one and then
 	// quits; let it go before looking for the gateway.
 	update.AwaitPredecessor()
-	// installed from a download just now: what magpie left beside it goes
-	update.Settled()
 	// the Mac's second launch hands over to the magpie already running
 	if runningAlready(showMain || OpenPanel, link) {
 		return nil
@@ -388,7 +372,6 @@ func Run(version string, showMain bool, link string) error {
 	// the app has started (applyZoom)
 	h.textSize.Store(int64(settings.Load().TextSize))
 	zoom := h.zoom()
-	go stats.Run(version, "app")
 	handler := devShell(h)
 	ownPage := handler == nil
 	var gw *gateway.Server
@@ -550,7 +533,6 @@ func Run(version string, showMain bool, link string) error {
 		}
 		return false
 	}
-	updates.start()
 	news.start()
 	// the library written into the agents again, once: one installed or
 	// updated since (or an edit by hand) gets it without a visit to the page

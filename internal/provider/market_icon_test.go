@@ -2,25 +2,19 @@ package provider
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
 )
 
-// registry.json gives Kilo Code, Search1API and PowerContext an https
-// picture as their icon, not a bundled icon's name. A provider or agent
-// the market gives such an icon shows it as a plugin's own picture is
-// shown: fetched through FetchIcon's checks and kept, "" until it is in,
-// and never the URL itself, which the page took for a bundled file's
-// name and drew as the generic cube. A bundled name is given as it is,
-// and a picture magpie doesn't take is refused.
-func TestMarketIconURLKept(t *testing.T) {
+// Market pictures use embedded data or a local cache, never a new URL fetch.
+func TestPrivacyMarketIconsNeverFetch(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -40,28 +34,27 @@ func TestMarketIconURLKept(t *testing.T) {
 	plugin.Market(context.Background())
 
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
-	var fetched atomic.Int32
-	was := fetchPluginIcon
-	t.Cleanup(func() { fetchPluginIcon = was })
-	fetchPluginIcon = func(_ context.Context, u string) (string, error) {
-		fetched.Add(1)
-		if u != "https://kilo.example/kilo.png" {
-			t.Errorf("fetched %q", u)
-		}
-		return StoreIcon(png)
-	}
-
+	fake := &privacyIconTransport{}
+	was := iconClient
+	iconClient = func() *http.Client { return &http.Client{Transport: fake} }
+	t.Cleanup(func() { iconClient = was })
 	kilo := plugin.Provider{ID: "kilo-p", Spec: "@magpie-community/agent-kilo"}
 	got := PluginIcon(kilo)
 	if strings.Contains(got, "://") {
 		t.Fatalf("the market's https icon went to the page as %q", got)
 	}
-	for i := 0; i < 200 && !strings.HasPrefix(got, "file:"); i++ {
-		time.Sleep(20 * time.Millisecond)
-		got = PluginIcon(kilo)
+	if got != "" {
+		t.Fatalf("uncached market icon = %q", got)
 	}
-	if !strings.HasPrefix(got, "file:") || IconFile(strings.TrimPrefix(got, "file:")) == "" {
-		t.Fatalf("after the fetch = %q, want a kept picture", got)
+	if ic := PluginOwnIcon("https://kilo.example/kilo.png"); ic != "" {
+		t.Errorf("remote own icon = %q", ic)
+	}
+	if icons := RepoIcons([]string{"https://kilo.example/kilo.png"}, time.Second); icons[0] != "" {
+		t.Errorf("remote repo icon = %q", icons)
+	}
+	data := "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	if ic := MarketIcon(data); !strings.HasPrefix(ic, "file:") {
+		t.Errorf("embedded market icon = %q", ic)
 	}
 	if ic := MarketIcon(plugin.Icon(kilo.Spec, kilo.ID)); ic != got {
 		t.Errorf("MarketIcon = %q, PluginIcon = %q", ic, got)
@@ -72,7 +65,7 @@ func TestMarketIconURLKept(t *testing.T) {
 	if ic := PluginIcon(plugin.Provider{ID: "plain", Spec: "@magpie-community/opencode-plain-auth"}); ic != "" {
 		t.Errorf("plain http = %q, want refused", ic)
 	}
-	if n := fetched.Load(); n != 1 {
+	if n := fake.calls.Load(); n != 0 {
 		t.Errorf("fetched %d times", n)
 	}
 }

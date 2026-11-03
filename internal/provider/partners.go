@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 
 	"github.com/yetone/magpie/internal/appdir"
@@ -109,12 +108,7 @@ func partnerCacheFile() string { return filepath.Join(appdir.Cache(), "partners.
 func partnersSource() string {
 	src := os.Getenv("MAGPIE_PARTNERS")
 	if src == "" {
-		if testing.Testing() {
-			// a test never asks the real site; one that wants a list
-			// names its own
-			return "off"
-		}
-		src = PartnersURL
+		return "off"
 	}
 	return src
 }

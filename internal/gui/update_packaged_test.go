@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/yetone/magpie/internal/update"
@@ -15,11 +16,12 @@ import (
 // magpie put its own download over the package's file on a restart, so
 // pacman's database named one version and the disk had another, and the
 // next yay upgrade wrote over it again (shuhai on Discord). A binary a
-// package manager installed now says a version is out and the command
-// that updates it, and never downloads or replaces anything, even where
-// it may write or ask for the password.
+// package manager installed remains owned by it. This privacy build also
+// leaves the release feed unasked, even when a legacy override is saved.
 func TestUpdatePackagedLeavesItToTheManager(t *testing.T) {
+	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		if r.URL.Path == "/asset" {
 			t.Errorf("a packaged binary downloaded the release")
 		}
@@ -44,12 +46,12 @@ func TestUpdatePackagedLeavesItToTheManager(t *testing.T) {
 	packagedBy = func(string) *update.Packaged { return &update.Packaged{Manager: "pacman", Package: "magpie-bin"} }
 	u := &updater{}
 	u.placeExe(exe)
-	if u.exe != "" {
-		t.Fatalf("a packaged binary is to be replaced: %q", u.exe)
+	if u.exe != "" || u.stuck != "package" || u.packaged == nil || u.packaged.Manager != "pacman" || u.packaged.Package != "magpie-bin" || u.packaged.Command() != "yay -S magpie-bin" {
+		t.Fatalf("package ownership lost: exe %q, stuck %q, package %+v", u.exe, u.stuck, u.packaged)
 	}
 	u.check()
 	j := u.json()
-	if j.State != "available" || j.Stuck != "package" || j.Packaged == nil || j.Packaged.Manager != "pacman" || j.Packaged.Package != "magpie-bin" || j.Packaged.Command != "yay -S magpie-bin" || j.Latest != "0.1.11" {
+	if j.State != "latest" || j.Latest != "" || j.Error != "" || u.latest != nil || u.staged != "" {
 		t.Fatalf("%+v %+v", j, j.Packaged)
 	}
 	if u.install(true) {
@@ -59,11 +61,18 @@ func TestUpdatePackagedLeavesItToTheManager(t *testing.T) {
 		t.Fatalf("the package's file was changed: %q", b)
 	}
 
-	// a binary no package owns updates itself as before
+	// An unmanaged binary is recognized too, but still asks no feed.
 	packagedBy = func(string) *update.Packaged { return nil }
 	u = &updater{}
 	u.placeExe(exe)
 	if u.exe != exe || u.stuck != "" {
 		t.Fatalf("not packaged: exe %q, stuck %q", u.exe, u.stuck)
+	}
+	u.check()
+	if j := u.json(); j.State != "latest" || j.Latest != "" || u.install(true) {
+		t.Fatalf("unmanaged update was enabled: %+v", j)
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("disabled updater made %d requests", got)
 	}
 }

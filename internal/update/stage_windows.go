@@ -5,24 +5,9 @@ import (
 	"path/filepath"
 	ptr "unsafe"
 
-	"golang.org/x/sys/windows"
-
 	"github.com/yetone/magpie/internal/appdir"
+	"golang.org/x/sys/windows"
 )
-
-// installPath is %LOCALAPPDATA%\Programs\magpie\magpie.exe: the user's own
-// programs folder (FOLDERID_UserProgramFiles), where per-user installers
-// put their apps, which needs no administrator.
-func installPath() string {
-	local := appdir.Getenv("LOCALAPPDATA")
-	if local == "" {
-		if p, err := windows.KnownFolderPath(windows.FOLDERID_UserProgramFiles, 0); err == nil && p != "" {
-			return filepath.Join(p, "magpie", "magpie.exe")
-		}
-		return ""
-	}
-	return filepath.Join(local, "Programs", "magpie", "magpie.exe")
-}
 
 // isDownloadFolder: Downloads and Desktop, where they are kept (the
 // known folders, which OneDrive or the user may have moved) and under the
@@ -69,16 +54,6 @@ func exeVersion(path string) uint64 {
 		return 0
 	}
 	return uint64(fixed.FileVersionMS)<<32 | uint64(fixed.FileVersionLS)
-}
-
-// webViewDefault is where WebView2 keeps the profile of the program at
-// exe when magpie names none: %APPDATA%\<exe name> (Wails' default).
-func webViewDefault(exe string) string {
-	a := os.Getenv("AppData")
-	if a == "" {
-		return ""
-	}
-	return filepath.Join(a, filepath.Base(exe))
 }
 
 // hide gives p the hidden attribute, which Explorer leaves out of view.

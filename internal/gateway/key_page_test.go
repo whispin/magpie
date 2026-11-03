@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -13,6 +14,16 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
+
+func TestPrivacyKeyPageContainsNoTelemetrySender(t *testing.T) {
+	if len(keyPageHTML) == 0 {
+		t.Fatal("no embedded key page inspected")
+	}
+	sender := regexp.MustCompile(`(?i)posthog\s*\.|cloudflareinsights\.com|navigator\.sendBeacon\s*\(|sentry\.init\s*\(|session_recording|enable_heatmaps`)
+	if hit := sender.Find(keyPageHTML); hit != nil {
+		t.Errorf("embedded key page contains a telemetry sender: %s", hit)
+	}
+}
 
 // keyPageGateway is a shared gateway with a plan of two models and two
 // keys, each with calls of its own: "Alice" held to plan/m1 and called

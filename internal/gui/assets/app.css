@@ -3772,17 +3772,6 @@ img.nav-ic { border-radius: 3px; object-fit: contain; }
 .font-menu .sc-top { top: -4px; }
 .font-menu .pm-head { white-space: normal; }
 .font-menu .pm-name { white-space: normal; overflow-wrap: anywhere; }
-/* Keep export consent readable, and give collector URLs their own line. */
-#otelList .row .sub { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
-#otelList .row { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
-#otelList .otel-stacked { flex-wrap: wrap; gap: 8px; }
-#otelList .otel-stacked > .who { flex-basis: 100%; }
-#otelList .otel-stacked > .val { width: 100%; max-width: none; margin-left: 0; }
-#otelList input.words { width: 100%; }
-#otelList .otel-stacked .segs { margin-left: 0; max-width: 100%; flex-wrap: wrap; }
-#otelList .otel-host, #otelList .otel-keys { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; }
-#otelList .otel-host > [hidden] { display: none; }
-#otelList .otel-env { padding: 12px 14px; border-top: 1px solid var(--line-2); font-size: 11.5px; color: var(--muted); }
 
 .session-terminal-select, .pref-pick { max-width: min(230px, 45%); height: 26px; color: var(--fg); }
 .session-terminal-select:focus-visible, .pref-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

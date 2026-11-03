@@ -40,7 +40,6 @@ var Keys = []string{
 	"proxy",
 	// privacy
 	"redact", "redactPersonal", "redactKinds", "redactWords", "redactWordsAnyCase", "redactWordsWhole", "redactShape",
-	"noStats", "noUsageStats", "otel",
 	// warm-ups and check-ins
 	"codexWarmup", "claudeWarmup", "codexWarmAt", "claudeWarmAt", "codexWarmAts", "claudeWarmAts",
 	"workbuddyCheckin", "traeCheckin", "minimaxCheckin", "qoderCheckin",
@@ -164,6 +163,9 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	}
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &fields)
+	// Retired telemetry preferences are carried only for compatibility.
+	// Neither a page nor the CLI can configure the removed exporters.
+	in.NoStats, in.NoUsageStats, in.OTel = cur.NoStats, cur.NoUsageStats, cur.OTel
 	// the Settings page sends its own choices; how the agents are
 	// arranged is the Agents page's, and the window's size its own; both stay as they are.
 	// Older pages do not send fonts. An explicit null restores the

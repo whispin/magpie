@@ -414,18 +414,15 @@ type Settings struct {
 	// as by default, subscriptions are found as ever. This computer's own
 	// (KeepOwn), set only by its own switch or `magpie accounts discovery`.
 	NoAccountDiscovery bool `json:"noAccountDiscovery,omitempty"`
-	// SignInLinkOnly keeps an account's sign-in page out of the default
-	// browser: the window (and the command line) shows its link to copy
-	// into a browser the user picks, a separate or fingerprint browser
-	// (max2020 on Discord). Off, as by default, the page opens as ever. A
-	// plugin whose own CLI opens its page (Grok Build on macOS and
-	// Windows) still does: magpie can't stop that.
+	// SignInLinkOnly shows a sign-in link for the browser the user picks
+	// instead of opening the default browser. External plugin CLIs retain
+	// their own behavior. This computer's choice, kept by KeepOwn.
 	SignInLinkOnly bool `json:"signInLinkOnly,omitempty"`
-	// NoStats stops the one event a day that counts magpie's users (see
-	// internal/stats).
+	// NoStats is kept for settings files written before the daily event was
+	// removed.
 	NoStats bool `json:"noStats,omitempty"`
-	// NoUsageStats keeps which agents, providers and models magpie is
-	// used with out of that event, which then counts the user only.
+	// NoUsageStats was the share-what-magpie-is-used-with half of that
+	// event.
 	NoUsageStats bool `json:"noUsageStats,omitempty"`
 	// NoUpdatePill keeps the header's Update pill away when a newer magpie
 	// is out; UpdateSkip is the one version it was hidden for, and a newer

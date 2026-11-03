@@ -1,12 +1,7 @@
 package update
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"sync"
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
@@ -23,55 +18,6 @@ func stableFor(t *testing.T, channel string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { settings.Save(before) })
-}
-
-// The Stable channel (ssharpcc on X): the feed is asked with
-// channel=stable, and only then; every version asks it as before. The
-// language goes with it either way.
-func TestLatestAsksTheChannel(t *testing.T) {
-	var (
-		mu    sync.Mutex
-		asked []string
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		asked = append(asked, r.URL.RawQuery)
-		mu.Unlock()
-		v := "0.1.1600"
-		if r.URL.Query().Get("channel") == "stable" {
-			v = "0.1.1550"
-		}
-		json.NewEncoder(w).Encode(Release{Version: v})
-	}))
-	defer srv.Close()
-	t.Setenv("MAGPIE_UPDATE_FEED", srv.URL+"/api/latest")
-	ctx := context.Background()
-
-	for _, c := range []struct{ channel, lang, query, version string }{
-		{"", "zh", "lang=zh", "0.1.1600"},
-		{"", "", "", "0.1.1600"},
-		{settings.UpdateStable, "zh", "channel=stable&lang=zh", "0.1.1550"},
-		{settings.UpdateStable, "", "channel=stable", "0.1.1550"},
-	} {
-		t.Run(fmt.Sprintf("%q %q", c.channel, c.lang), func(t *testing.T) {
-			stableFor(t, c.channel)
-			mu.Lock()
-			asked = nil
-			mu.Unlock()
-			rel, err := LatestIn(ctx, c.lang)
-			if err != nil {
-				t.Fatal(err)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if len(asked) != 1 || asked[0] != c.query {
-				t.Fatalf("asked %q, want %q", asked, c.query)
-			}
-			if rel.Version != c.version {
-				t.Fatalf("got %s, want %s", rel.Version, c.version)
-			}
-		})
-	}
 }
 
 // What's new after a Stable update is every release since the one

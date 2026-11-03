@@ -3247,188 +3247,7 @@ For GitHub:
 
 ## OTLP export
 
-Settings → Observability can export gateway request metadata over OTLP/HTTP
-(JSON). Export is off by default. Set the collector's base URL and optional
-headers, then enable **OTLP export**. **Export metrics** is separately off by
-default; enable it for a collector that accepts duration and token histograms.
-No restart is needed for saved settings. The export is the built-in plugin
-`otel` (Observability in Plugins › Built-in), which stays on while settings
-or the environment say to export.
-
-For `magpie serve`, environment variables override the saved preferences:
-
-```sh
-MAGPIE_OTEL_ENABLED=true MAGPIE_OTEL_ENDPOINT=http://localhost:4318 magpie serve
-```
-
-- `MAGPIE_OTEL_ENABLED`: `true` or `false`; an endpoint alone does not enable export.
-- `MAGPIE_OTEL_ENDPOINT`: an HTTP(S) base URL; `/v1/traces` and `/v1/metrics` are appended.
-- `MAGPIE_OTEL_HEADERS`: comma-separated `name=value` pairs, for example
-  `Authorization=Bearer%20token`. Percent-encode spaces and commas in values.
-- `MAGPIE_OTEL_METRICS`: `true` or `false`, off by default.
-- `MAGPIE_OTEL_SESSIONS`: `true` or `false`, off by default; trace supported local
-  agent interactions from newly recorded session events.
-- `MAGPIE_OTEL_BODIES`: `true` or `false`, off by default; sends each call's
-  request and reply as the trace's Langfuse input and output.
-- `MAGPIE_OTEL_BODIES_WHOLE`: `true` or `false`, off by default; with bodies on,
-  keeps them entire rather than cut at 256 KB. A long reply is written to a
-  temporary file; a body too large for the collector is still refused.
-
-For Langfuse, pick **Collector › Langfuse**, then the host (Cloud EU
-`https://cloud.langfuse.com`, Cloud US `https://us.cloud.langfuse.com`, or
-**Self-hosted** with your own address, which also takes another Langfuse
-Cloud region such as `https://jp.cloud.langfuse.com`) and the project's public
-and secret keys (Langfuse › Settings › API Keys). magpie saves them as the
-endpoint `<host>/api/public/otel` and the header
-`Authorization: Basic <base64(public-key:secret-key)>`, kept with the other
-OTLP headers (left out of a backup without keys). Nothing is saved until both
-keys are there. A first setup also adds `x-langfuse-ingestion-version: 4`
-(Langfuse's docs: without it, OTLP data can show up to 10 minutes late), turns
-metrics off, since Langfuse takes traces only, and turns export on. A Langfuse
-endpoint set up by hand opens in this view with its keys filled in, and
-changing a key or the host keeps every other header and the metrics and
-export choices as they were. Switching from another collector leaves that
-collector's headers behind. For `magpie serve`, the same values go in the
-environment: `MAGPIE_OTEL_ENDPOINT=https://cloud.langfuse.com/api/public/otel`
-and `MAGPIE_OTEL_HEADERS=Authorization=Basic%20<base64(public-key:secret-key)>,x-langfuse-ingestion-version=4`.
-
-Traces include agent, provider, model, token counts (including cache and
-reasoning), HTTP status, timing, and route ID. Attempts with the same route ID
-share a trace ID. Chat, Responses, Anthropic and Gemini gateway requests
-also export a parent request span and child spans for every routing attempt,
-including unbilled failures, retries and fallbacks, so Langfuse can render a
-waterfall. A valid incoming W3C version-00 `traceparent` connects these spans
-to the caller's trace. Attempt spans carry token usage; the parent does not
-duplicate it. Attempt timings include any wait for a concurrency slot, while
-routing and retry delays remain visible as gaps inside the parent span.
-Tool execution inside the caller is outside the gateway's trace.
-
-Model-call spans also send estimated USD input, output and total costs to
-Langfuse via `langfuse.observation.cost_details`, using the same effective
-prices as Magpie's usage ledger (custom prices first, then catalog prices).
-Input cost includes cache reads and writes; reasoning tokens are already
-included in output cost. Explicit zero prices are exported too. Unknown
-prices are omitted so Langfuse can use its own model pricing. Parent and tool
-spans carry no costs, avoiding duplicate counting. Subscription costs at
-catalog prices are API-equivalent estimates, not subscription charges.
-
-Enable **Trace agent conversations** to instead export one trace per
-user interaction, grouping model calls and tool executions under an agent
-root. Conversation IDs group those traces into Langfuse sessions. Gateway traces
-remain available until a visible local store covers that exact agent/session.
-For Codex and Pi, a readable session header establishes readiness without
-waiting for a model/tool span. The first request checks a header bounded to
-256 KiB when needed (including Codex base instructions); subsequent polls keep
-idle sessions ready while their files remain among the reader's 200 newest main
-files. Claude children have a separate 200-file quota and share the same 8 MiB
-polling read budget. Header checks never upload history or bodies. Discovery is shared across
-request IDs for two seconds. The request that refreshes discovery waits for the
-scan; other unresolved concurrent requests retain gateway traces without waiting.
-Polling reuses headers by path, size and mtime.
-Other adapters still use recent observations (five minutes).
-Only loopback requests without a gateway key can be deduplicated. The native
-client session ID takes precedence over a Magpie routing override; unknown
-sessions retain gateway traces, including WSL mirrored and Docker Desktop
-clients whose sessions are not visible locally. Requests without a session ID
-fall back to recent observations for that agent.
-Claude Code/Cowork readers also follow `<session>/subagents/*.jsonl` and a
-workflow's (ultracode) `<session>/subagents/workflows/<run>/agent-*.jsonl`
-(not its `journal.jsonl`). Child
-interactions share their parent session and use separate trace/span IDs, even
-when a user UUID is copied. Child final responses are combined across content
-blocks and exported when the transcript is unchanged for two seconds; no
-`turn_duration` is required.
-Their start times remain inferred; a parent tool link is not guessed. Main-thread calls can therefore be deduplicated. Claude
-tool-less small requests (`max_tokens` at most 4096), including title/haiku
-helpers, retain gateway traces because they may not enter a transcript. This
-conservative rule can retain a short tool-less main request as well. Explicitly
-classified auxiliary calls also retain gateway traces for other agents. This
-includes Codex calls with an explicit kind (subagent, review, memgen, title or
-compact): even if a child has a readable rollout, these can appear twice. Only
-its unclassified calls use local-session deduplication; a rollout alone does not
-prove every auxiliary request was recorded. Keyed and non-loopback clients
-always retain gateway traces. Magpie reads new events from local session stores
-every two seconds; it does not upload
-completed history when enabled. Restarting or changing the destination starts
-an observation window. Span IDs remain stable across repeated records.
-
-Pi and Codex have been tested end to end with real clients. The other adapters
-are covered by format fixtures but have **not been tested end to end**.
-
-Supported clients and formats:
-
-| Client | Local store | Timing |
-| --- | --- | --- |
-| Codex | JSONL rollouts (`token_usage_record`, `item_completed`, `response_item`) | Recorded operations and paired native tools; inferred model/native-tool intervals |
-| Pi | Version-3 JSONL; optional `timing-final` | Recorded model times; inferred tool intervals |
-| Oh My Pi | Pi-compatible JSONL, including `model_usage` | Pi timing; auxiliary calls have inferred zero duration |
-| Claude Code / Cowork | `projects/*/*.jsonl`, `<session>/subagents/*.jsonl` and `<session>/subagents/workflows/*/agent-*.jsonl`, repeated assistant blocks and paired tool results | Inferred model/tool starts; recorded transcript boundaries |
-| OpenCode | SQLite V1/V2 (`message`/`part` or `session_message`); legacy JSON storage | Recorded model and tool timestamps |
-| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]`, including patches and rewinds | Inferred intervals from message/tool event boundaries |
-
-The adapters follow upstream schemas:
-[OpenCode V1](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/v1/session.ts),
-[OpenCode V2](https://github.com/anomalyco/opencode/blob/dev/packages/schema/src/session-message.ts),
-[Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/services/chatRecordingTypes.ts),
-[Oh My Pi](https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/src/session/session-manager.ts).
-Claude transcript records are checked against local Claude Code sessions;
-its [hook documentation](https://code.claude.com/docs/en/hooks) describes
-transcript locations. Separate subagent transcripts are not joined: the parent
-agent's task/delegation tool is included, but its children's internal work is
-not yet linked. No hooks or client changes are required.
-
-Polling uses a soft 8 MiB reading budget and up to 200 recent files per store.
-JSONL files are read incrementally; incomplete lines wait for the next poll.
-OpenCode SQLite is opened read-only, including WAL changes, and unchanged
-stores are skipped. SQLite message/part updates are read incrementally in bounded
-batches on separate read-only connections; oversized conversations resume on the
-next poll. OpenCode retains up to 256 messages and an 8 MiB body window per
-session; individual rows above 8 MiB export metadata only. Legacy JSON and
-Gemini snapshot reads cap at 32 MiB; Gemini retains the current prompt plus
-255 recent messages.
-Completed observations are deduplicated with bounded metadata. Claude's final
-response and Gemini's final token records may take one extra poll to settle.
-
-Inferred timings carry `magpie.timing.source=inferred`. Tool arguments/results
-and user input/output follow **Include request and response bodies**, masking
-secrets and respecting the whole-body preference. Session directory/title
-metadata, credentials and account names are not exported.
-
-Conversation tracing replaces standalone gateway traces for these local
-clients to avoid duplicate token usage. Unsupported clients and remote
-forwarded requests retain gateway tracing; the local usage ledger is unchanged.
-This mode shows agent activity rather than gateway retries or provider-routing
-details. It reads this computer's local sessions, including calls made without
-Magpie as the proxy.
-
-Metrics group duration and input/output token histograms by agent, provider,
-model, operation and error status. Prompt/reply text is exported only when
-**Include request and response bodies** is enabled (`MAGPIE_OTEL_BODIES=true`);
-secrets are masked and each body is limited to 256 KiB unless **Include the
-whole bodies** is enabled. Conversation IDs are exported only with
-conversation tracing; provider account names/keys are never exported.
-
-Whole bodies increase transient memory and allocation costs during read-back,
-secret scrubbing and JSON encoding; a 32 MiB request and reply can roughly
-double total allocations compared with truncated export. The export limits
-queued bodies to 128 MiB, but this does not bound in-flight processing memory.
-Recent calls retain only the first 256 KiB of each body.
-
-Export runs in the background with a bounded queue (128 records) and batches
-of up to 32 records, flushed every five seconds. A full queue drops telemetry
-without delaying gateway requests. Network errors and HTTP 429/502/503/504
-are retried up to two times, with retry delays capped at 60 seconds; other
-errors and partial rejection are logged
-without the collector's response body. Each HTTP attempt times out after
-three seconds. Graceful gateway shutdown allows at most three seconds to
-drain; `magpie serve` currently exits on SIGTERM without draining, so its last
-batch may be lost. This is best-effort export; local usage records remain
-available if it fails.
-Requests follow magpie's proxy setting, with loopback collectors going direct.
-Queued records are discarded if export is disabled or the destination or
-credentials change before sending. Redirects are not followed.
-Backups without keys omit OTLP headers; restoring one preserves this machine's
-headers only when the collector endpoint is unchanged.
+Removed in this privacy build. There is no collector plugin, exporter, session/body upload or observability settings page. Saved legacy fields are retained only for compatibility; `OTelExport()` returns an empty disabled configuration and ignores `MAGPIE_OTEL_*` overrides.
 
 ## Mirrors
 
@@ -3466,7 +3285,9 @@ official source doesn't make the whole wait twice as long.
 
 Requests that carry credentials, such as an `Authorization`, `Cookie`,
 API key, or URL userinfo/query token, never use a mirror; they go to the
-official source alone.
+official source alone. This includes GitHub requests with only an
+Authorization header: removing the token would still expose private
+repository names, paths and refs to the mirror.
 
 ```sh
 MAGPIE_MIRRORS=on \
@@ -3539,8 +3360,7 @@ Kept for the window:
 - `last-version`, `whatsnew-quiet-day` — the version that ran last, for
   What's new, and the day you said not to show it again
 - `start-menu-shortcut` — the Start menu shortcut was made (Windows)
-- `install-id`, `stats-sent` — the [user count](#counting-users)'s
-  random id and the last day it went
+- `install-id`, `stats-sent` from older installs are inert; this build never reads or sends them
 
 In `~/.cache/magpie`:
 
@@ -3557,61 +3377,9 @@ In `~/.cache/magpie`:
 
 ## Counting users
 
-Once a day, a running magpie (the app, or `magpie serve`) sends one event to
-PostHog so we know how many people use it: a random id made up on your
-computer (`~/.config/magpie/install-id`, made the first time the event is
-sent), magpie's version, and your system and architecture. The day it last
-went is in `~/.config/magpie/stats-sent`, so a day is sent once; the
-event is tried at start and then every hour.
+Removed in this privacy build. No install identifier, daily activity batch or partner impression/click/add events are collected or uploaded. Automatic release checks and release-note downloads are disabled. The default partner feed is off; an explicitly configured feed remains available. The website source has no analytics sender or injected beacon; partner links are direct and old redirects add no referral parameter.
 
-With it goes what magpie is used with, so we know which agents, providers
-and models to look after first, by magpie's own ids only:
-
-- the agents connected to magpie (`claude`, `codex`); an omp profile is
-  only `omp`;
-- the providers that are on: a preset's id (`deepseek`), a subscription's
-  (`codex`, `copilot`), a community plugin's (`plugin:kiro`); a provider you
-  added yourself is only `custom`, another plugin only `plugin`;
-- the models the connected agents are set to, as the provider's id and the
-  vendor's model id (`deepseek/deepseek-v4`); on a key's provider, a model
-  id that [models.dev](https://models.dev) doesn't list (a local model, a
-  fine-tune) is only `<provider>/other`; one on a provider of your own is
-  only `custom`, a routing group only `group`;
-- how many of each, and how many routing groups you have.
-- for each partner (a sponsor listed first in the add sheet), by its id, how
-  many times a day the add sheet showed it, its row was opened, its key
-  page was opened and a provider was added from it (at most 20 of each,
-  5 adds), kept in `~/.cache/magpie/partner-counts.json` for at most 14
-  days and sent the day after as `magpie partner` events.
-
-No names, base URLs, accounts, keys, prompts or usage go. Turn that part off
-in Settings → Privacy → Share the agents, providers and models I use; the
-day's event then has the id, version and system only. Turn it all off in
-Settings → Privacy → Count me as a user, or with `DO_NOT_TRACK=1` or
-`MAGPIE_NO_STATS=1`. Builds from source never send it. The code is
-[internal/stats](../internal/stats/stats.go). Deleting `install-id` makes a
-new one at the next send. The [Privacy page](https://usemagpie.ai/docs/privacy)
-shows a whole batch and everything else magpie sends by itself.
-
-Partners are also counted where usemagpie.ai sees them, whatever these
-settings say, as any website sees its visits. The partner list
-(`/api/partners`) gives each partner's website and key page as a
-`https://usemagpie.ai/go/<id>/site|keys[/<region>]` link, which sends a
-`magpie partner go` event (the partner, which link, the region, and the
-country Cloudflare gives) before sending the browser on; and one in ten
-fetches of the list sends a `magpie partners fetch` event with weight 10
-and the country, while a partner is listed. Each event has an id of its
-own: no install id, address or account goes with it. The code is
-[site/worker.js](../site/worker.js).
-
-A plugin's, an import link's and the library's icons sit on hosts their
-authors picked. magpie fetches each through
-`https://usemagpie.ai/api/icon?url=<https URL>`, so the host sees
-Cloudflare's address and never the user's. The worker sends only
-`Accept: image/*` and its own User-Agent, passes on a PNG, JPEG, GIF, WebP,
-ICO or SVG of at most 1 MB and refuses anything else, and counts and keeps
-nothing. The code is [internal/iconproxy](../internal/iconproxy/iconproxy.go)
-and `icon` in [site/worker.js](../site/worker.js).
+Request archives are optional and local-only. The old remote archive setting cannot enable capture or S3 uploads. Explicitly configured backups remain passphrase-encrypted. Plugin pictures use embedded data or existing local caches; listing plugins never downloads their remote icons. Explicit icon imports and explicitly enabled partner feeds can fetch public HTTPS origins, which see the caller IP; full icon URLs are not sent to a magpie proxy. Public catalog downloads and provider authentication/model traffic still work. External plugins can make their own requests. The GUI uses Microsoft WebView2; this source cleanup does not claim to disable Microsoft runtime diagnostics. The CLI build avoids WebView2.
 
 ## Community
 

@@ -130,7 +130,6 @@ var cliForRoute = map[string]string{
 	"POST /api/settings/account-discovery": "magpie accounts discovery",
 	"POST /api/settings/search-api":        "magpie search",
 	"POST /api/settings/search-key":        "magpie search",
-	"POST /api/settings/update-mirror":     "magpie update mirror",
 	"POST /api/sync":                       "magpie sync",
 	"GET /api/davsync":                     "magpie webdav",
 	"POST /api/backup/export":              "magpie backup",
@@ -157,12 +156,14 @@ var cliForRoute = map[string]string{
 	"GET /api/usage/quotas/history":        "magpie quota history",
 	"GET /api/usage/requests.csv":          "magpie usage --csv",
 	"POST /api/usage/workbuddy-checkin":    "magpie accounts checkin",
-	"GET /api/update":                      "magpie update check",
-	"POST /api/update/check":               "magpie update check",
-	"POST /api/update/install":             "magpie update",
 }
 
 var notYet = map[string]string{
+	// Compatibility routes stay in the window; this privacy build has no updater CLI.
+	"POST /api/settings/update-mirror":           "retired core update feed",
+	"GET /api/update":                            "retired core update feed",
+	"POST /api/update/check":                     "retired core update feed",
+	"POST /api/update/install":                   "retired core update feed",
 	"POST /api/agent-fast":                       A,  // agent_models.go
 	"POST /api/agent-models/{id}":                A,  // agent_models.go
 	"GET /api/agents/cli":                        A,  // api.go
@@ -331,7 +332,6 @@ var notYet = map[string]string{
 	"POST /api/keys/{action}":                    P,  // providers.go
 	"POST /api/login/{action}":                   P,  // providers.go
 	"POST /api/open":                             W,  // providers.go
-	"POST /api/partner":                          P,  // providers.go
 	"POST /api/providers/arrange":                W,  // providers.go
 	"POST /api/signin":                           P,  // providers.go
 	"POST /api/signin/{id}/callback":             P,  // providers.go
@@ -377,6 +377,7 @@ var notYet = map[string]string{
 	"GET /api/usage/requests/content":            U,  // usage.go
 	"POST /api/usage/checkin-account":            U,  // usage.go: one account now; `magpie accounts checkin` does every account
 	"POST /api/usage/clear":                      U,  // usage.go
+	"POST /api/usage/checkin-account":            U,  // usage.go
 	"POST /api/usage/codex-reset":                U,  // usage.go
 	"POST /api/usage/deleted":                    U,  // usage.go
 	"POST /api/usage/minimax-checkin":            U,  // usage.go

@@ -311,13 +311,19 @@ func TestFetchIconLeavesNoIdleConnection(t *testing.T) {
 			closed.Add(1)
 		}
 	}
-	srv.Start()
+	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	t.Setenv("MAGPIE_ICON_PROXY", srv.URL+"/api/icon")
 	old := iconClient
-	iconClient = srv.Client
+	iconClient = func() *http.Client {
+		c := srv.Client()
+		c.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var dial net.Dialer
+			return dial.DialContext(ctx, network, srv.Listener.Addr().String())
+		}
+		return c
+	}
 	t.Cleanup(func() { iconClient = old })
-	if _, err := FetchIcon(context.Background(), "https://author.invalid/logo.png"); err != nil {
+	if _, err := FetchIcon(context.Background(), "https://example.com/logo.png"); err != nil {
 		t.Fatal(err)
 	}
 	for now := time.Now(); closed.Load() == 0 && time.Since(now) < 20*time.Second; time.Sleep(5 * time.Millisecond) {

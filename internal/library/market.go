@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/iconproxy"
 )
 
 // The market is where the page finds MCP servers and skills to add in one
@@ -1258,9 +1257,19 @@ func InstallMarketSkill(source, id string, agents []string) (*Result, error) {
 
 // ---- icons ------------------------------------------------------------------
 
+// Keep the old address as the icon's identifier for saved Library entries,
+// but serve its bytes locally instead of reporting a Library visit.
+const magpieIconURL = "https://usemagpie.ai/favicon.png"
+
+//go:embed magpie-icon.png
+var magpieIcon []byte
+
 // Icon is a market icon, fetched once and kept on disk: only an icon the
 // market gave out is fetched, so the page can't have magpie fetch anything else.
 func Icon(u string) ([]byte, string, error) {
+	if u == magpieIconURL {
+		return slices.Clone(magpieIcon), "image/png", nil
+	}
 	sum := sha256.Sum256([]byte(u))
 	file := marketCache(filepath.Join("icons", hex.EncodeToString(sum[:16])))
 	if b, err := os.ReadFile(file); err == nil {
@@ -1307,10 +1316,9 @@ func offered(u string) bool {
 	return false
 }
 
-// fetchImage downloads an icon through usemagpie.ai's icon proxy, so the
-// host a server's author picked never sees the user's IP.
+// fetchImage downloads an icon from the address its author published.
 func fetchImage(u string) ([]byte, string, error) {
-	b, err := get(iconproxy.URL(u), "image/*", 1<<20)
+	b, err := get(u, "image/*", 1<<20)
 	if err != nil {
 		return nil, "", err
 	}

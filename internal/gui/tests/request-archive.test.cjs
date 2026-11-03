@@ -1,10 +1,8 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // The request archive (Jorben on Discord): its switch sits at the top right
 // of the Usage page's request list, beside the requests' sum, off unless
-// turned on; with sync not set up with an s3:// bucket it turns on all the
-// same and keeps calls on this computer, its tooltip the folder and the size
-// they are kept under (CyberCaius on Discord), with one its tooltip says the
-// bucket; a failed upload, or a failed save on this computer, is said
+// turned on; even with S3 sync configured it keeps calls on this computer,
+// its tooltip the folder and size limit. A failed save on this computer is said
 // beside it. The Gateway page has no switch
 // any more, and its recent calls show their own bodies with nothing of the
 // archive under them, even one it kept: reading a call back from the archive
@@ -33,7 +31,6 @@ const row = (i, model, archive) => ({
 const ROWS = [row(0, "kept", KEPT), row(1, "plain")];
 
 function serve(lang, seen) {
-  const where = "bkt/team on https://s3.example.com";
   const here = { folder: "~/.config/magpie/request-archive", cap: 1 << 30 };
   const gateway = { running: true, window: true, mine: true, url: "http://127.0.0.1:3999", groups: [], archive: { on: false, ...here },
     calls: [call(0, "fixture/kept", KEPT), call(1, "fixture/plain")] };
@@ -57,7 +54,7 @@ function serve(lang, seen) {
       const body = route.request().postDataJSON();
       seen.push(["switch", body]);
       await new Promise((r) => setTimeout(r, 80));
-      gateway.archive = { on: body.on, ...(seen.bucket ? { bucket: where } : here), ...(body.on && seen.failing ? { error: seen.bucket ? "HTTP 403" : "disk full" } : {}) };
+      gateway.archive = { on: body.on, ...here, ...(body.on && seen.failing ? { error: "disk full" } : {}) };
       return json(gateway.archive);
     }
     if (url.pathname === "/api/archive") {
@@ -157,14 +154,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await wait(2);
       assert.deepEqual(seen[1], ["switch", { on: false }]);
       await page.locator('#ledArchive .led-arch-sw[aria-checked="false"]:not([disabled])').waitFor();
-      // with one: on, the bucket in its tooltip
+      // S3 sync configured: the archive still stays on this computer
       seen.bucket = true;
       await press(page.locator("#ledArchive .led-arch-sw"), "#view-usage");
       await wait(3);
       assert.deepEqual(seen[2], ["switch", { on: true }]);
       const on = page.locator('#ledArchive .led-arch-sw[aria-checked="true"]');
       await on.waitFor();
-      assert.equal(await on.getAttribute("title"), w.bucket);
+      assert.equal(await on.getAttribute("title"), w.local);
       assert.equal(await page.locator("#ledArchive .led-arch-err").count(), 0);
       if (process.env.ARTIFACT_DIR) {
         await fs.mkdir(process.env.ARTIFACT_DIR, { recursive: true });
@@ -178,14 +175,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(seen[3], ["switch", { on: false }]);
       await page.locator('#ledArchive .led-arch-sw[aria-checked="false"]:not([disabled])').waitFor();
 
-      // an upload that failed is said beside it, why in its tooltip
+      // a local save failure is shown even with S3 sync configured
       seen.failing = true;
       await press(page.locator("#ledArchive .led-arch-sw"), "#view-usage");
       await wait(5);
       const err = page.locator("#ledArchive .led-arch-err");
       await err.waitFor();
-      assert.equal(await err.innerText(), w.failed);
-      assert.equal(await err.getAttribute("title"), w.failedWhy);
+      assert.equal(await err.innerText(), w.notSaved);
+      assert.equal(await err.getAttribute("title"), w.notSavedWhy);
 
       // and a save on this computer that failed says so in its own words
       seen.bucket = false;

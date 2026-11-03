@@ -16,6 +16,27 @@ import (
 
 func TestMain(m *testing.M) { testenv.Main(m) }
 
+func TestPrivacyRetiredTelemetrySettingsCannotBeSet(t *testing.T) {
+	cur := settings.Defaults()
+	cur.NoStats, cur.NoUsageStats = true, true
+	cur.OTel = settings.OTel{Endpoint: "https://collector.invalid"}
+	for _, key := range []string{"noStats", "noUsageStats", "otel"} {
+		if Known(key) {
+			t.Errorf("retired telemetry setting %q is exposed by the CLI", key)
+		}
+		if _, err := Body(cur, key, json.RawMessage("null")); err == nil {
+			t.Errorf("retired telemetry setting %q can still be set", key)
+		}
+	}
+	in, err := Merge([]byte(`{"noStats":false,"noUsageStats":false,"otel":{"enabled":true,"endpoint":"https://other.invalid"}}`), cur, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.NoStats != cur.NoStats || in.NoUsageStats != cur.NoUsageStats || !reflect.DeepEqual(in.OTel, cur.OTel) {
+		t.Error("a settings save changed inert legacy telemetry preferences")
+	}
+}
+
 // home gives the test a home of its own, with no settings.json yet.
 func home(t *testing.T) {
 	t.Helper()

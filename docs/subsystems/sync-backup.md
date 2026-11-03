@@ -241,17 +241,7 @@ clock.
   creation returns `errChanged`. Other 422
   responses stay actionable errors. Authentication, permission and branch
   failures remain distinct from missing files. Rate limits use sync backoff.
-- The request archive goes to S3 only when sync has a bucket. Its objects are
-  separate from the encrypted setup and usage files. With no bucket the same
-  files are kept on this computer instead (`gateway.DiskArchive`, in
-  `<settings.Dir()>/request-archive/<date>/<id>.json`, written through a
-  temporary file and renamed, 0600), under its own switch,
-  `RequestArchiveLocal`. That switch and its size, `RequestArchiveLocalMB`
-  (1 GiB unless set; the oldest calls are removed first past it), are in
-  `KeepOwn`, so sync never turns on writing bodies to another computer's
-  disk, and `RequestArchive` synced from a computer with a bucket keeps
-  nothing on one without (`TestArchiveNeverOnDiskUnasked`,
-  `TestRequestArchiveLocalIsThisComputers`).
+- The request archive is local-only in this privacy build. `gateway.DiskArchive` writes `<settings.Dir()>/request-archive/<date>/<id>.json` through a temporary file and rename (0600). Its own `RequestArchiveLocal` switch and `RequestArchiveLocalMB` limit (1 GiB unless set; oldest calls removed first) stay in `KeepOwn`. Legacy `RequestArchive` cannot enable capture or upload, even with S3 sync configured. The encrypted setup and optional encrypted usage sync remain separate (`TestRequestArchiveNeverUploadsToS3`, `TestRequestArchiveLocalIsThisComputers`).
 
 A library skill turned off on one computer (`OffHere`, see
 [library](library.md)) stays off there alone: the library part never carries

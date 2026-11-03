@@ -138,7 +138,7 @@ func updateDue(s settings.Settings, last, now time.Time) bool {
 
 func (u *updater) start() {
 	u.place(runtime.GOOS, update.GUI)
-	gateway.SetRestarter(u.restartBeside) // magpie update in a terminal
+	gateway.SetRestarter(u.restartBeside) // loopback restart after a local replacement
 	if u.bundle != "" {
 		go update.ForgetOldStaging(u.bundle) // #3965
 	}
@@ -398,6 +398,10 @@ func (u *updater) run() {
 	rel, err := update.LatestIn(ctx, lang)
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if errors.Is(err, update.ErrDisabled) {
+		u.state = "latest"
+		return
+	}
 	if err == nil && u.latest != nil && update.Newer(u.latest.Version, rel.Version) {
 		if stable != u.stable {
 			// an older version than the one found before, on another

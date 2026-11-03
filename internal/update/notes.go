@@ -2,15 +2,10 @@ package update
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/yetone/magpie/internal/settings"
@@ -25,88 +20,32 @@ type Note struct {
 	Pending bool `json:"pending,omitempty"`
 }
 
-// NotesFeed is where the notes of past releases are listed: beside the
-// update feed, on magpie's site. MAGPIE_NOTES_FEED points it elsewhere.
-func NotesFeed() string {
-	if f := os.Getenv("MAGPIE_NOTES_FEED"); f != "" {
-		return f
-	}
-	return Site + "/api/notes"
-}
-
 // ReleasePage is version's page on GitHub, where its notes are when the
 // site can't give them (#661).
 func ReleasePage(version string) string {
 	return "https://github.com/yetone/magpie-releases/releases/tag/v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
 }
 
-// NotesBetween asks the site for the notes of every release after after
-// (none when "") up to and including upto, newest first, in lang (see
-// InLang).
+// NotesBetween is where this build would ask the site for the notes of
+// every release after after. Update checking is removed, so it never makes
+// a request and finds none.
 func NotesBetween(ctx context.Context, after, upto, lang string) ([]Note, error) {
 	notes, _, err := NotesBetweenTotal(ctx, after, upto, lang)
 	return notes, err
 }
 
-// NotesBetweenTotal is NotesBetween with how many releases there are in
-// all before MostNotes keeps the newest, so a list cut short can say so
-// (sujingshen on X: 156 releases behind read "40 releases").
+// NotesBetweenTotal is NotesBetween with how many releases the range holds.
+// Update checking is removed, so both are empty and no request is made.
 func NotesBetweenTotal(ctx context.Context, after, upto, lang string) ([]Note, int, error) {
-	q := url.Values{"upto": {upto}}
-	if after != "" {
-		q.Set("after", after)
-	}
-	notes, err := askNotes(ctx, q, lang)
-	if err != nil {
-		return nil, 0, err
-	}
-	all := between(notes, after, upto)
-	return capNotes(all), len(all), nil
+	return nil, 0, nil
 }
 
-// BackCounts are the ranges Settings' What's new offers besides the notes
-// since the last update: this version and that many before it (Linka on
-// Discord).
+// BackCounts are the ranges retained by the release-notes UI.
 var BackCounts = []int{10, 20, 50, 100}
 
-// NotesBack asks the site for the notes of upto and the n releases before
-// it, newest first, in lang. The site is asked for those alone (limit); one
-// from before it took a limit sends them all, and Back keeps n+1.
+// NotesBack never contacts a release server in the privacy build.
 func NotesBack(ctx context.Context, upto string, n int, lang string) ([]Note, error) {
-	notes, err := askNotes(ctx, url.Values{"upto": {upto}, "limit": {strconv.Itoa(n + 1)}}, lang)
-	if err != nil {
-		return nil, err
-	}
-	return Back(notes, upto, n), nil
-}
-
-// askNotes is the site's list for q, each release's notes in lang.
-func askNotes(ctx context.Context, q url.Values, lang string) ([]Note, error) {
-	if lang != "" {
-		q.Set("lang", lang)
-	}
-	req, err := http.NewRequestWithContext(ctx, "GET", NotesFeed()+"?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("release notes: %s", res.Status)
-	}
-	var out struct {
-		Releases []Note `json:"releases"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		return nil, fmt.Errorf("release notes: %w", err)
-	}
-	for i := range out.Releases {
-		out.Releases[i].Notes = InLang(out.Releases[i].Notes, lang)
-	}
-	return out.Releases, nil
+	return nil, nil
 }
 
 // zhMarker is where a release's notes turn from English to Chinese: the

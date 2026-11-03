@@ -1,8 +1,8 @@
 // The add sheet's Partners: the services that pay to be listed first in
 // magpie's "Add provider" sheet, under a heading that says they sponsor
-// magpie. The app fetches this list from /api/partners every six hours and
-// keeps it (internal/provider/partners.go), so a change here reaches users
-// with `npx wrangler deploy`, no release. At most 12 whose term hasn't
+// magpie. This privacy build leaves the feed off unless MAGPIE_PARTNERS
+// explicitly selects it (internal/provider/partners.go). A change reaches
+// those users with `npx wrangler deploy`, no release. At most 12 whose term hasn't
 // ended are listed, in this order.
 //
 // An entry is a preset (internal/provider/presets.go) and a few fields more:
@@ -16,7 +16,7 @@
 //              (at least one of the three, or regions)
 //   regions    [{id, name, chat, responses, anthropic, keysUrl, website}]: the
 //              first is the default
-//   keysUrl    where the user makes a key (a referral link is fine)
+//   keysUrl    where the user makes a key, without referral attribution
 //   website    the service's home page
 //   iconUrl    its logo (png, svg, webp, jpeg; square), fetched and kept by
 //              each app
@@ -27,10 +27,10 @@
 //
 // Every URL is https. An entry that breaks a rule is left out by the app.
 //
-// The app gets keysUrl and website (a region's too) as usemagpie.ai/go/…
-// links, which count the click and send the browser on (worker.js). The
-// providers users add keep those links, so an entry stays here after its
-// term ends: /api/partners leaves it out, /go still finds it. Remove one
+// The app gets keysUrl and website (a region's too) as direct links. The
+// old /go links redirect without counting. Providers users add keep their
+// links, so an entry stays here after its term ends: /api/partners leaves
+// it out, /go still finds it. Remove one
 // only when nobody can still be using it.
 export const PARTNERS = [
   {
@@ -38,14 +38,14 @@ export const PARTNERS = [
     name: "Kimi Code",
     regionLabel: "Plan",
     regions: [
-      { id: "cn", name: "China", chat: "https://api.kimi.com/coding/v1", anthropic: "https://api.kimi.com/coding", catalog: "kimi-code-plan-cn", keysUrl: "https://www.kimi.com/code?aff=magpie", website: "https://www.kimi.com/code?aff=magpie" },
-      { id: "global", name: "Global", chat: "https://api.kimi.ai/coding/v1", anthropic: "https://api.kimi.ai/coding", catalog: "kimi-code-plan-global", keysUrl: "https://www.kimi.ai/code?aff=magpie", website: "https://www.kimi.ai/code?aff=magpie" },
-      { id: "api-cn", name: "Pay as you go · China", chat: "https://api.moonshot.cn/v1", anthropic: "https://api.moonshot.cn/anthropic", catalog: "moonshotai", keysUrl: "https://platform.kimi.com?aff=magpie", website: "https://platform.kimi.com?aff=magpie" },
-      { id: "api", name: "Pay as you go · Global", chat: "https://api.moonshot.ai/v1", anthropic: "https://api.moonshot.ai/anthropic", catalog: "moonshotai", keysUrl: "https://platform.kimi.ai?aff=magpie", website: "https://platform.kimi.ai?aff=magpie" },
+      { id: "cn", name: "China", chat: "https://api.kimi.com/coding/v1", anthropic: "https://api.kimi.com/coding", catalog: "kimi-code-plan-cn", keysUrl: "https://www.kimi.com/code", website: "https://www.kimi.com/code" },
+      { id: "global", name: "Global", chat: "https://api.kimi.ai/coding/v1", anthropic: "https://api.kimi.ai/coding", catalog: "kimi-code-plan-global", keysUrl: "https://www.kimi.ai/code", website: "https://www.kimi.ai/code" },
+      { id: "api-cn", name: "Pay as you go · China", chat: "https://api.moonshot.cn/v1", anthropic: "https://api.moonshot.cn/anthropic", catalog: "moonshotai", keysUrl: "https://platform.kimi.com", website: "https://platform.kimi.com" },
+      { id: "api", name: "Pay as you go · Global", chat: "https://api.moonshot.ai/v1", anthropic: "https://api.moonshot.ai/anthropic", catalog: "moonshotai", keysUrl: "https://platform.kimi.ai", website: "https://platform.kimi.ai" },
     ],
     catalog: "kimi-code-plan-cn",
-    keysUrl: "https://www.kimi.com/code?aff=magpie",
-    website: "https://www.kimi.com/code?aff=magpie",
+    keysUrl: "https://www.kimi.com/code",
+    website: "https://www.kimi.com/code",
     iconUrl: "https://usemagpie.ai/img/partner-kimi.png",
     notes: {
       en: "One subscription, one K3 quota shared by every agent",
@@ -66,8 +66,8 @@ export const PARTNERS = [
     chat: "https://api.apikey.fan/v1",
     responses: "https://api.apikey.fan/v1",
     anthropic: "https://api.apikey.fan",
-    keysUrl: "https://apikey.fan/?aff=magpie",
-    website: "https://apikey.fan/?aff=magpie",
+    keysUrl: "https://apikey.fan/",
+    website: "https://apikey.fan/",
     iconUrl: "https://usemagpie.ai/img/partner-apikeyfan.png",
     notes: {
       en: "Enterprise-grade AI API gateway to the world's leading models",
@@ -84,7 +84,7 @@ export const PARTNERS = [
     chat: "https://api.wandapi.ai/v1",
     responses: "https://api.wandapi.ai/v1",
     anthropic: "https://api.wandapi.ai",
-    keysUrl: "https://wandapi.ai/r/magpieapp",
+    keysUrl: "https://wandapi.ai",
     website: "https://wandapi.ai",
     iconUrl: "https://usemagpie.ai/img/partner-wandapi.png",
     notes: {
@@ -101,13 +101,13 @@ export const PARTNERS = [
     chat: "https://corecode.live/v1",
     responses: "https://corecode.live/v1",
     anthropic: "https://corecode.live",
-    keysUrl: "https://corecode.live/keys?ref=magpie",
-    website: "https://corecode.live/sign-in?ref=magpie",
+    keysUrl: "https://corecode.live/keys",
+    website: "https://corecode.live/sign-in",
     iconUrl: "https://usemagpie.ai/img/partner-corecode.png",
     notes: {
-      en: "Full-strength Claude. Low prices. Enterprise-grade caching. Invoices available. Sign up for magpie and get $3 free.",
-      zh: "满血 Claude，超低折扣，企业级缓存优化，可开票。magpie 用户注册送 $3。",
-      "zh-TW": "滿血 Claude，超低折扣，企業級快取優化，可開票。magpie 用戶註冊送 $3。",
+      en: "Full-strength Claude. Low prices. Enterprise-grade caching. Invoices available.",
+      zh: "满血 Claude，超低折扣，企业级缓存优化，可开票。",
+      "zh-TW": "滿血 Claude，超低折扣，企業級快取優化，可開票。",
     },
     from: "2026-10-26T00:00:00+08:00",
     until: "2026-11-26T00:00:00+08:00",
@@ -116,10 +116,10 @@ export const PARTNERS = [
     id: "sidrune",
     name: "Sidrune AI",
     regions: [
-      { id: "cn", name: "China", chat: "https://sidrune.ai/v1", responses: "https://sidrune.ai/v1", anthropic: "https://sidrune.ai", keysUrl: "https://sidrune.ai/register?promo=MAGPIE3", website: "https://sidrune.ai/" },
-      { id: "global", name: "Global", chat: "https://global.sidrune.ai/v1", responses: "https://global.sidrune.ai/v1", anthropic: "https://global.sidrune.ai", keysUrl: "https://global.sidrune.ai/register?promo=MAGPIE3", website: "https://global.sidrune.ai/" },
+      { id: "cn", name: "China", chat: "https://sidrune.ai/v1", responses: "https://sidrune.ai/v1", anthropic: "https://sidrune.ai", keysUrl: "https://sidrune.ai/register", website: "https://sidrune.ai/" },
+      { id: "global", name: "Global", chat: "https://global.sidrune.ai/v1", responses: "https://global.sidrune.ai/v1", anthropic: "https://global.sidrune.ai", keysUrl: "https://global.sidrune.ai/register", website: "https://global.sidrune.ai/" },
     ],
-    keysUrl: "https://sidrune.ai/register?promo=MAGPIE3",
+    keysUrl: "https://sidrune.ai/register",
     website: "https://sidrune.ai/",
     iconUrl: "https://usemagpie.ai/img/partner-sidrune.png",
     notes: {
@@ -137,8 +137,8 @@ export const PARTNERS = [
     chat: "https://www.fastaitoken.com/v1",
     responses: "https://www.fastaitoken.com/v1",
     anthropic: "https://www.fastaitoken.com",
-    keysUrl: "https://www.fastaitoken.com/register?aff=MAGPIE&utm=soft",
-    website: "https://www.fastaitoken.com/register?aff=MAGPIE&utm=soft",
+    keysUrl: "https://www.fastaitoken.com/register",
+    website: "https://www.fastaitoken.com/register",
     iconUrl: "https://usemagpie.ai/img/partner-fastai.png",
     notes: {
       en: "One-stop access to Claude, GPT and DeepSeek, from 6% of list price",

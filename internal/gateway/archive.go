@@ -1,23 +1,7 @@
 package gateway
 
-// The request archive: with it on (settings' RequestArchive), each call the
-// gateway serves is kept — the headers and bodies both ways, every secret
-// taken out first — in the user's own S3 bucket, the one sync keeps its
-// backup in, at <prefix>/magpie/archive/<date>/<id>.json, or, while sync
-// has no bucket and RequestArchiveLocal is on, in the same file on this
-// computer (archive_local.go): the call's date,
-// in UTC, and an id of its own, sent back on the response as
-// X-Magpie-Archive-Id. The call, and its rows in the usage log, carry
-// "<date>/<id>", for the Gateway and Usage pages to read it back by.
-//
-// The bodies are kept whole, not as Recent calls has them (the first 256
-// KB), up to archiveLimit each (#447): the response is written to a
-// temporary file as it goes to the agent, and the request to one once it
-// is answered, so a call waiting for its upload holds no body in memory.
-//
-// The upload goes after the request, one at a time and never holding one
-// up: a queue of a few calls, and a call that finds it full is dropped,
-// with a line in the log, as is one the bucket refuses.
+// The request archive keeps calls only on this computer, when explicitly
+// enabled here. No S3 destination or network uploader is available.
 
 import (
 	"bytes"
@@ -35,16 +19,6 @@ import (
 	"github.com/yetone/magpie/internal/redact"
 	"github.com/yetone/magpie/internal/settings"
 )
-
-// Putter is a bucket the archive is written to.
-type Putter interface {
-	Put(ctx context.Context, name string, data []byte) error
-}
-
-// ArchiveBucket is the bucket the archive goes to, and false when there is
-// none (sync is off, or to a WebDAV folder): set by main to the S3 sync's.
-// With none, the archive is this computer's (archiveDest).
-var ArchiveBucket func() (Putter, bool)
 
 // ArchiveHeader carries a call's archive id on its response.
 const ArchiveHeader = "X-Magpie-Archive-Id"
@@ -79,15 +53,21 @@ type wire struct {
 	to           Putter
 }
 
-// archiveDest is where a call is archived, and false when it isn't: the S3
-// bucket sync is to while RequestArchive is on, or, with no bucket, this
-// computer's folder while RequestArchiveLocal is on (archive_local.go). A
-// bucket that goes away never sends calls to the disk in its place: that
-// takes the local switch, turned on at this computer.
+// Putter writes one archive entry. DiskArchive implements it.
+type Putter interface {
+	Put(ctx context.Context, name string, data []byte) error
+}
+
+// ArchiveBucket is nil in production. Tests may set it to capture
+// archive output in memory without touching the filesystem.
+var ArchiveBucket func() (Putter, bool)
+
+// archiveDest is local only. A synced RequestArchive setting never
+// enables recording on this computer or uploads a conversation.
 func archiveDest() (Putter, bool) {
 	s := settings.Load()
 	if !s.RequestArchive && !s.RequestArchiveLocal {
-		return nil, false // off, as it is unless turned on: sync's file isn't read
+		return nil, false
 	}
 	if ArchiveBucket != nil {
 		if b, ok := ArchiveBucket(); ok && b != nil {

@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -26,8 +25,8 @@ func PluginIcon(pp plugin.Provider) string {
 
 // MarketIcon is an icon the plugin market (registry.json) gives, as the
 // page can show it. A bundled icon's name is given as it is. A picture
-// (an https URL or a data:image URI) is checked, fetched and kept as a
-// plugin's own picture is, and is "" until it is in: the page never
+// (an https URL or a data:image URI) uses embedded data or a local cache,
+// as a plugin's own picture does, and is "" until it is in: the page never
 // loads a remote URL itself, and an icon("https://…") would look for a
 // bundled file of that name.
 func MarketIcon(said string) string {
@@ -48,20 +47,13 @@ func MarketPicture(said string) bool { return strings.ContainsAny(said, ":/") }
 func PluginOwnIcon(said string) string { return pluginOwnIcon(said) }
 
 // plugIcons are the pictures plugins gave, by their hash: the Icon value
-// each is kept as, and when one was last tried (a URL being fetched or
-// that failed, a data URI that isn't a picture).
+// each is kept as, and when an embedded picture was last tried.
 var plugIcons struct {
 	sync.Mutex
 	from  string // the file they were read from
 	kept  map[string]string
 	tried map[string]time.Time
-	// the URLs being fetched now, each closed once its fetch is over
-	busy map[string]chan struct{}
 }
-
-// fetchPluginIcon fetches an https picture as an import link's is: a
-// public host only, at most MaxIcon. Tests point it elsewhere.
-var fetchPluginIcon = FetchIcon
 
 func plugIconsPath() string { return filepath.Join(filepath.Dir(Path()), "plugin-icons.json") }
 
@@ -86,10 +78,9 @@ func keepPlugIcon(k, icon string) {
 }
 
 // pluginOwnIcon is the Icon value of the picture a plugin gave, "" while
-// there is none to show. A data:image URI is kept at once; an https URL
-// is fetched in the background, through FetchIcon's checks, and shows
-// once it is in (a failure is tried again in an hour). Anything else is
-// refused.
+// there is none to show. A data:image URI is kept at once. A URL may use
+// an already cached picture but never triggers a download: displaying a
+// plugin must not disclose this computer to an icon server.
 func pluginOwnIcon(said string) string {
 	if said == "" {
 		return ""
@@ -119,73 +110,18 @@ func pluginOwnIcon(said string) string {
 		}
 		return ""
 	}
-	u, err := iconURL(said)
-	if err != nil {
-		return ""
-	}
-	if plugIcons.busy == nil {
-		plugIcons.busy = map[string]chan struct{}{}
-	}
-	done := make(chan struct{})
-	plugIcons.busy[k] = done
-	fetch := fetchPluginIcon
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		ic, err := fetch(ctx, u)
-		plugIcons.Lock()
-		if err == nil {
-			keepPlugIcon(k, ic)
-		}
-		delete(plugIcons.busy, k)
-		plugIcons.Unlock()
-		close(done)
-	}()
 	return ""
 }
 
 // RepoIcons are the Icon values of the pictures plugins not installed yet
 // give in their package.json (repositories tagged magpie-plugin), checked
 // and kept as an installed plugin's are: "" where there is none to show.
-// An https picture not fetched before is waited for up to wait, so the
-// list's first answer has it (yetone: 非官方插件显示不出来 logo); one
-// slower than that shows the next time the list is asked.
-func RepoIcons(said []string, wait time.Duration) []string {
+// Only embedded pictures and existing local caches are used. The wait
+// argument remains for callers, but this build starts no remote downloads.
+func RepoIcons(said []string, _ time.Duration) []string {
 	out := make([]string, len(said))
-	var busy []chan struct{}
 	for i, s := range said {
 		out[i] = pluginOwnIcon(s)
-		if out[i] == "" && s != "" {
-			sum := sha256.Sum256([]byte(s))
-			plugIcons.Lock()
-			if ch := plugIcons.busy[hex.EncodeToString(sum[:16])]; ch != nil {
-				busy = append(busy, ch)
-			}
-			plugIcons.Unlock()
-		}
-	}
-	if len(busy) == 0 {
-		return out
-	}
-	t := time.NewTimer(wait)
-	defer t.Stop()
-	for _, ch := range busy {
-		select {
-		case <-ch:
-		case <-t.C:
-			return refill(out, said)
-		}
-	}
-	return refill(out, said)
-}
-
-// refill asks again for the pictures not in yet, which those fetched since
-// now have
-func refill(out, said []string) []string {
-	for i, s := range said {
-		if out[i] == "" && s != "" {
-			out[i] = pluginOwnIcon(s)
-		}
 	}
 	return out
 }

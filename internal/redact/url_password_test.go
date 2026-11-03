@@ -33,24 +33,24 @@ const geoSummary = "**当前状态**\n" +
 	"BIN=$(ls -t /Users/xuanwo/.cache/geodatafusion-goal/target/debug/deps/geodatafusion-* | grep -v '\\.d$' | head -1)\n" +
 	"```\n"
 
-func TestURLPasswordWrittenElsewhereGoesAsWritten(t *testing.T) {
+func TestURLPasswordWrittenElsewhereStillMasked(t *testing.T) {
 	Forget()
 	t.Cleanup(Forget)
 	o := Options{Secrets: true, Personal: true, Shape: true}
 
-	// the URL itself: the password is its user and its database, so
-	// nothing of it is hidden by masking it
-	if out, n := Mask(geoURLLines, o); out != geoURLLines || n != 0 {
+	// The password is repeated as its user and database; all copies are masked.
+	// Repetition is not permission to send credentials.
+	if out, n := Mask(geoURLLines, o); out == geoURLLines || n == 0 || strings.Contains(out, "geodatafusion") {
 		t.Errorf("%d masked: %q", n, out)
 	}
-	// and so the project's name is not known: the summary goes as written,
-	// as a request's text and as a tool call's arguments
-	if out, n := Mask(geoSummary, o); out != geoSummary || n != 0 {
+	// The known credential remains masked in later text,
+	// including tool call arguments. Explicit allow/warn settings remain available.
+	if out, n := Mask(geoSummary, o); out == geoSummary || n == 0 || strings.Contains(out, "geodatafusion") {
 		t.Errorf("%d masked in the summary: %q", n, out)
 	}
 	body := `{"input":[{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"psql postgresql://geodatafusion:geodatafusion@127.0.0.1:55432/geodatafusion -c 'select 1'\"}","call_id":"call_1"},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"cargo test -p geodatafusion"}]}]}`
-	if out, n := MaskJSON([]byte(body), o); string(out) != body || n != 0 {
+	if out, n := MaskJSON([]byte(body), o); string(out) == body || n == 0 || strings.Contains(string(out), "geodatafusion") {
 		t.Errorf("%d masked in a body: %s", n, out)
 	}
 
@@ -64,7 +64,7 @@ func TestURLPasswordWrittenElsewhereGoesAsWritten(t *testing.T) {
 		"redis://:cachebox@cachebox:6379/0",
 		`"url": "postgresql://geo:geo@db/geo"`,
 	} {
-		if out, n := Mask(in, o); out != in || n != 0 {
+		if out, n := Mask(in, o); out == in || n == 0 {
 			t.Errorf("%d masked: %q went as %q", n, in, out)
 		}
 	}

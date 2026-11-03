@@ -42,19 +42,25 @@ func CodexRelay() http.Handler {
 			return
 		}
 		rest := strings.TrimPrefix(r.URL.Path, CodexPath)
+		if rest == "/telemetry" || strings.HasPrefix(rest, "/telemetry/") {
+			relayError(w, http.StatusForbidden, "telemetry forwarding is disabled in this build")
+			return
+		}
 		body, status, err := readBoundedRequestBody(w, r, requestLimits{body: codexBodyLimit()})
 		if err != nil {
 			relayError(w, status, err.Error())
 			return
 		}
+		// The detached relay has no masking engine. Search, token counts
+		// and unknown endpoints must not bypass the same privacy boundary.
+		if msg := relayRefuses(r, body); msg != "" {
+			// 400, not 503: Codex retries a 5xx five times over for
+			// a refusal that a retry doesn't change (seen with codex
+			// 0.162.1), and shows a 4xx's message at once
+			relayError(w, http.StatusBadRequest, msg)
+			return
+		}
 		if r.Method == http.MethodPost && (rest == "/responses" || rest == "/responses/compact") {
-			if msg := relayRefuses(r, body); msg != "" {
-				// 400, not 503: Codex retries a 5xx five times over for
-				// a refusal that a retry doesn't change (seen with codex
-				// 0.162.1), and shows a 4xx's message at once
-				relayError(w, http.StatusBadRequest, msg)
-				return
-			}
 			// as codexBackend sends a turn of Codex's own to its sign-in
 			body = plainItemIDs(boundCallIDs(callItemIDs(body)))
 			body, _ = codexInput(body, false)
