@@ -3584,8 +3584,6 @@ In `~/.cache/magpie`:
 - `models.json` — models.dev catalog (OpenCode's cache at
   `~/.cache/opencode/models.json` is used when present)
 - `models/<provider>.json` — model lists fetched from vendors
-- `partner-counts.json` — partner counts not yet sent (at most
-  14 days)
 
 `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` are respected.
 
