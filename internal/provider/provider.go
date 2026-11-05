@@ -167,14 +167,16 @@ type Provider struct {
 	// request on them (KeptToAgent; myduso on Discord).
 	SwitchOnly bool `json:"switchOnly,omitempty"`
 	// RestartApp, on Codex's subscription, has magpie restart the Codex
-	// app's own app-server when it changes Codex's account by itself: a
-	// switch off an account running out (SwitchWhenSpent) or back, and
-	// becoming Codex's provider for a used-up account or giving it back.
-	// The ChatGPT app shows an ended app-server as an error and relaunches
-	// (#4550), so it is off unless the user turns it on (atom0964 on
-	// Discord); the app then stays on its account until it is restarted,
-	// from the switch notice or by hand. A switch the user makes, and a
-	// Connect or Disconnect, restart it either way.
+	// app's own app-server for a change it makes by itself that the app
+	// works without: the switch back once the account it moved off has
+	// room (SwitchWhenSpent), and giving Codex its account back at the
+	// reset. The ChatGPT app shows an ended app-server as an error and
+	// relaunches (#4550), so it is off unless the user turns it on
+	// (atom0964 on Discord); the app then stays on its account until it
+	// is restarted, from the switch notice or by hand. A switch the user
+	// makes, a Connect or Disconnect, and whatever leaves the app on a
+	// used-up account (a switch off it, becoming its provider for it)
+	// restart it either way: the app greys Send there (8b0132b3d).
 	RestartApp bool `json:"restartApp,omitempty"`
 
 	// MaxConcurrency is how many requests may be out at the vendor at once
@@ -546,6 +548,13 @@ type Provider struct {
 	// one still draws with it, and so does the one Settings › Images
 	// names: a hidden pick is shown as picked, and said to be hidden.
 	HiddenDrawers []string `json:"hiddenDrawers,omitempty"`
+	// HiddenVideomakers are its video models unticked in its editor, as
+	// HiddenDrawers are its image models (axelburks on Discord: a
+	// Volcengine Ark key lists a dozen Seedance models): left out of
+	// what lists video models to pick from (generate_video's, another
+	// magpie's, /v1/models' ?kind=video) and of Automatic's choice. A
+	// request that names one still makes its video.
+	HiddenVideomakers []string `json:"hiddenVideomakers,omitempty"`
 	// Off switches the provider off without removing it: its keys and
 	// settings stay, but agents aren't given its models, no request,
 	// routing group or fallback goes to it, and its balance isn't asked,
@@ -937,6 +946,7 @@ func accountSettings(a, pk Provider) Provider {
 	a.ExtraBody = pk.ExtraBody
 	// the image models unticked in its editor (HiddenDrawers)
 	a.HiddenDrawers = pk.HiddenDrawers
+	a.HiddenVideomakers = pk.HiddenVideomakers
 	// and the headers of its replies passed on (#4145)
 	a.ReplyHeaders = pk.ReplyHeaders
 	// and the headers of the agent's requests passed on
@@ -1318,6 +1328,9 @@ func AddCopy(p Provider, from string) (string, error) {
 	p.Unlisted = p.Unlisted || src.Unlisted
 	if p.HiddenDrawers == nil {
 		p.HiddenDrawers = slices.Clone(src.HiddenDrawers)
+	}
+	if p.HiddenVideomakers == nil {
+		p.HiddenVideomakers = slices.Clone(src.HiddenVideomakers)
 	}
 	p.Searches = p.Searches || src.Searches
 	p.Unredacted = p.Unredacted || src.Unredacted

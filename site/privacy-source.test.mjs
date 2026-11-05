@@ -9,6 +9,11 @@ test("privacy: worker has no dormant analytics sender or relay", () => {
   assert.doesNotMatch(source, /posthog|cloudflareinsights\.com|session_recording|enable_heatmaps|navigator\.sendBeacon|WEB_ANALYTICS/i);
 });
 
+test("privacy: worker deployment does not enable platform observability", () => {
+  const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(config, /"observability"\s*:\s*\{\s*"enabled"\s*:\s*false\s*\}/);
+});
+
 test("privacy: bundled browser extension has no telemetry sender", () => {
   const root = new URL("../internal/browserext/ext/", import.meta.url);
   const files = readdirSync(root, { recursive: true }).filter((name) => /\.(?:js|html)$/.test(name));

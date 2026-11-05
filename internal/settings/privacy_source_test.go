@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -20,6 +21,39 @@ func TestPrivacyBuildContainsNoRetiredExporters(t *testing.T) {
 			}
 			if !entry.IsDir() {
 				t.Errorf("retired telemetry exporter source restored: %s", path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPrivacyBuildContainsNoPartnerCollectionOrIconRelay(t *testing.T) {
+	for _, name := range []string{"internal/provider/partner_events.go", "internal/iconproxy"} {
+		path := filepath.Join("..", "..", filepath.FromSlash(name))
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("privacy-sensitive source restored: %s", path)
+		} else if !os.IsNotExist(err) {
+			t.Errorf("stat %s: %v", path, err)
+		}
+	}
+
+	for _, dir := range []string{"provider", "gui", "cli", "tui", "library"} {
+		root := filepath.Join("..", dir)
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			source, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, forbidden := range []string{"CountPartner(", "PartnerCounts(", "iconproxy.URL(", "internal/iconproxy", "https://usemagpie.ai/api/icon"} {
+				if strings.Contains(string(source), forbidden) {
+					t.Errorf("privacy-sensitive path %q remains in %s", forbidden, path)
+				}
 			}
 			return nil
 		})
