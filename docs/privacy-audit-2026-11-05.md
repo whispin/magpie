@@ -21,6 +21,6 @@ Checks run:
 - Full related Go package checks were attempted. `internal/provider` failed in a real Codex restart test; rerunning with that test skipped still failed `TestGitOnDiskIsWhatGitFinds` and `TestGitOnDiskAgreesWithGit` for linked worktrees. These failures are outside the privacy changes.
 - Windows amd64 app build passed using the `release-windows` resource and build flags. PE machine type is `0x8664`.
 
-Artifact: `dist/magpie-windows-amd64.exe`, SHA-256 `0CEE845668FC6847270AF04CABCB8B51B9B54DBA36BFDCF32C84F79AA9FEBE0E`.
+Artifact: `dist/magpie-windows-amd64-v0.1.2953-privacy.exe`, SHA-256 `0CEE845668FC6847270AF04CABCB8B51B9B54DBA36BFDCF32C84F79AA9FEBE0E`.
 
 Limits: source checks establish the reviewed code paths and tests, not a whole-machine network trace. Third-party plugins and intentional provider/model traffic are outside Magpie-owned reporting. The GUI, update and library package test outcomes were not retained by the test runner and are not claimed as passed.
