@@ -690,7 +690,7 @@ func probeOnce(ctx context.Context, p Provider, proto Protocol, url string, body
 		req.Header.Set("anthropic-version", "2023-06-01")
 	}
 	if OpenCodeURL(url) {
-		OpenCodeClient(req.Header, "", "") // a session of the probe's own, from the home folder
+		OpenCodeClient(req.Header, "", "") // a session of the probe's own
 	}
 	if p.IsCline() {
 		ClineClient(req.Header)

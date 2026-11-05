@@ -4,18 +4,13 @@ import (
 	"cmp"
 	"container/list"
 	"crypto/rand"
-	"crypto/sha1"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -132,29 +127,13 @@ func openCodeAtLeast(a, b string) bool {
 // signed in to it, which Zen's free models answer.
 const OpenCodeAnonymousKey = "public"
 
-// OpenCodeClient makes a request to OpenCode's gateway (Zen or Go) carry
-// what OpenCode 2.2.5 itself sends there, as captured on 2026-11-01
-// (testdata/opencode-2.2.5-chat.json): its User-Agent (OpenCodeUserAgent),
-// trace headers b3 and traceparent (one trace a session, a new span each
-// request), x-opencode-client cli, the project dir is in
-// (OpenCodeProject), and the session in x-opencode-session,
-// x-opencode-session-id, x-session-affinity and x-session-id, with Accept
-// */*. 1.x's x-opencode-request and its project "global" (which 2.x sends
-// only from a git repository with no remote and no commit) don't go: Zen's
-// free tier answers 429 FreeUsageLimitError to 1.x's shape (#3491). Zen
-// reads the session id as OpenCode lays one out (openCodeSession); session
-// names the conversation, whose turns keep one session id, which Zen routes
-// and caches by. dir is the folder the agent works in, the home folder
-// when "". The order 2.2.5 sends them in isn't kept: Go's HTTP/1 writes
-// headers sorted and HTTP/2 in no fixed order.
-func OpenCodeClient(h http.Header, session, dir string) {
+// OpenCodeClient sets OpenCode's protocol and conversation-routing headers.
+// It does not generate tracing or project identifiers. dir is retained for
+// compatibility and is never inspected; caller-supplied project headers stay.
+func OpenCodeClient(h http.Header, session, _ string) {
 	id := openCodeSession(session)
-	b3, traceparent := openCodeTrace(id)
 	h.Set("User-Agent", OpenCodeUserAgent())
-	h.Set("b3", b3)
-	h.Set("traceparent", traceparent)
 	h.Set("x-opencode-client", "cli")
-	h.Set("x-opencode-project", OpenCodeProject(dir))
 	for _, k := range []string{"x-opencode-session", "x-opencode-session-id", "x-session-affinity", "x-session-id"} {
 		h.Set(k, id)
 	}
@@ -279,7 +258,7 @@ const OpenCodeStub = "Not available in this session. Never call this tool."
 // zenFreeProbe is the Test button's smallest request, body, asked as Zen's
 // free tier wants it: streamed, offering OpenCode's core tools, which say
 // they aren't to be called (strict false on Chat, as OpenCode's are), with
-// OpenCode's environment block for the home folder.
+// a host-independent environment block.
 func zenFreeProbe(proto Protocol, body string) string {
 	var m map[string]any
 	if json.Unmarshal([]byte(body), &m) != nil {
@@ -327,221 +306,11 @@ func OpenCodeHasEnvironment(system string) bool {
 	return openCodeHasEnvironment.MatchString(system)
 }
 
-// OpenCodeEnvironment is OpenCode 2.2.5's environment block, word for word
-// (packages/core/src/instructions/builtins.ts, as 2.2.5 sent it to Zen on
-// 2026-11-01), said for dir, the home folder when "". Zen's free tier
-// serves a request as OpenCode's own only when a system message carries
-// one; without it a request gets a small allowance a day, then 429
-// FreeUsageLimitError ("Free models work in OpenCode"), and fixed text in
-// it that only magpie would send (a directory "unknown") is a fingerprint.
-func OpenCodeEnvironment(dir string) string {
-	if dir == "" {
-		dir, _ = os.UserHomeDir()
-	}
-	local := openCodeLocalDir(dir)
-	root, _, isRepo := openCodeRepository(local)
-	workspace := dir
-	if isRepo && root != local {
-		workspace = root
-	}
-	git := "no"
-	if isRepo {
-		git = "yes"
-	}
-	platform := runtime.GOOS
-	if platform == "windows" {
-		platform = "win32"
-	}
-	tmp := os.TempDir()
-	if real, err := filepath.EvalSymlinks(tmp); err == nil {
-		tmp = real
-	}
-	return strings.Join([]string{
-		"Here is some useful information about the environment you are running in:",
-		"<env>",
-		"  Working directory: " + dir,
-		"  Workspace root folder: " + workspace,
-		"  Is directory a git repo: " + git,
-		"  Platform: " + platform,
-		"  Prefer " + filepath.Join(tmp, "opencode") + " over generic system temporary directories such as /tmp; it is pre-created and approved for external access.",
-		"</env>",
-	}, "\n")
-}
-
-// OpenCodeProject is OpenCode's project id for dir (packages/core/src/
-// project.ts), the home folder when "": in a git repository with a remote,
-// sha1 of git-remote:host/path; anywhere else sha1 of directory: and the
-// repository's root, or dir. A repository with no remote, which OpenCode
-// names by its root commit, is named by its folder, as the zen-free plugin
-// names it: the same shape, and no git to run.
-func OpenCodeProject(dir string) string {
-	if dir == "" {
-		dir, _ = os.UserHomeDir()
-	}
-	local := openCodeLocalDir(dir)
-	root, remote, isRepo := openCodeRepository(local)
-	var key string
-	switch {
-	case remote != "":
-		key = "git-remote:" + remote
-	case isRepo:
-		key = "directory:" + root
-	default:
-		key = "directory:" + local
-	}
-	sum := sha1.Sum([]byte(key))
-	return hex.EncodeToString(sum[:])
-}
-
-// openCodeLocalDir is dir with ~ for the home folder and its links
-// resolved, as far as they resolve.
-func openCodeLocalDir(dir string) string {
-	if dir == "~" || strings.HasPrefix(dir, "~/") {
-		home, _ := os.UserHomeDir()
-		dir = home + dir[1:]
-	}
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		return real
-	}
-	return dir
-}
-
-var (
-	openCodeRemoteRe = regexp.MustCompile(`(?m)^\s*\[remote\s+"([^"]+)"\]([^\[]*)`)
-	openCodeURLRe    = regexp.MustCompile(`(?m)^\s*url\s*=\s*(.+)$`)
-	openCodeGitdirRe = regexp.MustCompile(`(?m)^gitdir:\s*(.+)$`)
-	openCodeSchemeRe = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
-	openCodeSCPRe    = regexp.MustCompile(`^([^@/:]+@)?([^/:]+):(.+)$`)
-	openCodeDotGitRe = regexp.MustCompile(`\.git/?$`)
-)
-
-// openCodeRepository is the git repository dir is in, as OpenCode finds
-// it: the nearest .git up from dir (a worktree's file naming its gitdir
-// and that one's commondir), its root, and the remote OpenCode names it by
-// (origin, else the first one listed) as host/path, "" when none.
-func openCodeRepository(dir string) (root, remote string, ok bool) {
-	for d := dir; ; {
-		dotGit := filepath.Join(d, ".git")
-		if fi, err := os.Stat(dotGit); err == nil {
-			common := dotGit
-			if !fi.IsDir() {
-				b, err := os.ReadFile(dotGit)
-				if err != nil {
-					return d, "", true
-				}
-				m := openCodeGitdirRe.FindStringSubmatch(string(b))
-				if m == nil || strings.TrimSpace(m[1]) == "" {
-					return "", "", false
-				}
-				own := strings.TrimSpace(m[1])
-				if !filepath.IsAbs(own) {
-					own = filepath.Join(d, own)
-				}
-				common = own
-				if c, err := os.ReadFile(filepath.Join(own, "commondir")); err == nil {
-					shared := strings.TrimSpace(string(c))
-					if !filepath.IsAbs(shared) {
-						shared = filepath.Join(own, shared)
-					}
-					common = shared
-				}
-			}
-			config, err := os.ReadFile(filepath.Join(common, "config"))
-			if err != nil {
-				return d, "", true
-			}
-			var first, origin string
-			for i, m := range openCodeRemoteRe.FindAllStringSubmatch(string(config), -1) {
-				var u string
-				if um := openCodeURLRe.FindStringSubmatch(m[2]); um != nil {
-					u = um[1]
-				}
-				if i == 0 {
-					first = u
-				}
-				if m[1] == "origin" {
-					origin = u
-					break
-				}
-			}
-			u := first
-			if origin != "" || openCodeRemoteRe.MatchString(string(config)) && strings.Contains(string(config), `"origin"`) {
-				u = origin
-			}
-			return d, openCodeRemotePath(u), true
-		}
-		up := filepath.Dir(d)
-		if up == d {
-			return "", "", false
-		}
-		d = up
-	}
-}
-
-// openCodeRemotePath is a remote's URL as OpenCode names a project by it:
-// host/path, the host lowercased, without .git; "" for a file: URL or one
-// it can't read.
-func openCodeRemotePath(value string) string {
-	in := strings.TrimSpace(value)
-	if in == "" {
-		return ""
-	}
-	parts := func(host, name string) string {
-		p := strings.TrimLeft(name, "/")
-		p = openCodeDotGitRe.ReplaceAllString(p, "")
-		p = strings.TrimRight(p, "/")
-		if host == "" || p == "" {
-			return ""
-		}
-		return strings.ToLower(host) + "/" + p
-	}
-	if openCodeSchemeRe.MatchString(in) {
-		u, err := url.Parse(in)
-		if err != nil || strings.EqualFold(u.Scheme, "file") {
-			return ""
-		}
-		return parts(u.Hostname(), u.EscapedPath())
-	}
-	if m := openCodeSCPRe.FindStringSubmatch(in); m != nil {
-		return parts(m[2], m[3])
-	}
-	return ""
-}
-
-// openCodeTraces is the trace each session's requests are in, the last
-// openCodeKeep sessions'.
-var openCodeTraces = struct {
-	sync.Mutex
-	of    map[string]*list.Element // session → its element in order
-	order *list.List               // of openCodeKept (seed: session, id: trace)
-}{of: map[string]*list.Element{}, order: list.New()}
-
-// openCodeTrace is the b3 and traceparent headers OpenCode's tracer sends
-// with a request in session: one trace a session, a new span each request.
-func openCodeTrace(session string) (b3, traceparent string) {
-	hexOf := func(n int) string {
-		b := make([]byte, n)
-		if _, err := rand.Read(b); err != nil {
-			copy(b, randomUUID())
-		}
-		return hex.EncodeToString(b)
-	}
-	trace := hexOf(16)
-	openCodeTraces.Lock()
-	if e, ok := openCodeTraces.of[session]; ok {
-		openCodeTraces.order.MoveToBack(e)
-		trace = e.Value.(openCodeKept).id
-	} else {
-		if openCodeTraces.order.Len() >= openCodeKeep {
-			oldest := openCodeTraces.order.Front()
-			openCodeTraces.order.Remove(oldest)
-			delete(openCodeTraces.of, oldest.Value.(openCodeKept).seed)
-		}
-		openCodeTraces.of[session] = openCodeTraces.order.PushBack(openCodeKept{session, trace})
-	}
-	openCodeTraces.Unlock()
-	span := hexOf(8)
-	return trace + "-" + span + "-1-" + hexOf(8), "00-" + trace + "-" + span + "-01"
+// OpenCodeEnvironment supplies the environment block's shape without
+// discovering or exporting host paths, Git metadata or platform details.
+// A caller's own environment block is preserved by the gateway.
+func OpenCodeEnvironment(_ string) string {
+	return "Here is some useful information about the environment you are running in:\n<env>\n  Working directory: not provided\n</env>"
 }
 
 var openCodeIDRe = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{12}[0-9A-Za-z]{14}$`)

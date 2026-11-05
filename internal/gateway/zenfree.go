@@ -18,8 +18,8 @@ import (
 // late October 2026 carry OpenCode 2's User-Agent and its environment
 // block in the system prompt (provider.OpenCodeEnvironment), or Zen
 // answers 429 "Free usage limit reached. Free models work in OpenCode"
-// (#3491). The user allowed magpie to ask them as OpenCode does, on this
-// route only. So a request to one is never relayed as it came: it is
+// (#3491). This route keeps the protocol shape without discovering local
+// metadata or generating tracking. A request to one is never relayed as it came: it is
 // translated (which always streams upstream, and gathers the stream into
 // one reply for a client that didn't ask for a stream), and on the way
 //
@@ -34,9 +34,8 @@ import (
 //     it is left out of the reply, and a turn that called nothing else ends
 //     there, with what the model said so far (a short note when it said
 //     nothing), as a plain stop rather than a tool call;
-//   - OpenCode's environment block is added to the system prompt, for the
-//     folder the agent says it works in (the home folder when it says
-//     none), unless the prompt has one already (OpenCode's own).
+//   - a host-independent environment block is added unless the caller
+//     supplied its own; magpie discovers no local folder or Git metadata.
 
 // zenTools is how one request's tools were offered to Zen's free tier.
 type zenTools struct {
@@ -117,25 +116,12 @@ func zenEnvironment(r *Request) {
 			}
 		}
 	}
-	env := provider.OpenCodeEnvironment(openCodeDir(workDir(r)))
+	env := provider.OpenCodeEnvironment("")
 	if r.System == "" {
 		r.System = env
 	} else {
 		r.System += "\n\n" + env
 	}
-}
-
-// openCodeDir is dir when it is a folder OpenCode could name, an absolute
-// path (or one under ~), else "" for the home folder.
-func openCodeDir(dir string) string {
-	if dir == "/" || dir == "~/" {
-		return ""
-	}
-	if strings.HasPrefix(dir, "/") || strings.HasPrefix(dir, "~/") || strings.HasPrefix(dir, `\\`) ||
-		len(dir) >= 3 && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/') {
-		return dir
-	}
-	return ""
 }
 
 // zenReply turns the model's events back into the client's: its tools'

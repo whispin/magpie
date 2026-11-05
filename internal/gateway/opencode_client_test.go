@@ -79,7 +79,7 @@ func TestOpenCodeClientHeaders(t *testing.T) {
 				t.Errorf("zen %d: %s %q, x-opencode-session %q", i, h, v, r.h.Get("x-opencode-session"))
 			}
 		}
-		if r.h.Get("x-opencode-client") != "cli" || len(r.h.Get("x-opencode-project")) != 40 || r.h.Get("b3") == "" || r.h.Get("traceparent") == "" {
+		if r.h.Get("x-opencode-client") != "cli" || r.h.Get("x-opencode-project") != "" || r.h.Get("b3") != "" || r.h.Get("traceparent") != "" {
 			t.Errorf("zen %d: client %q project %q", i, r.h.Get("x-opencode-client"), r.h.Get("x-opencode-project"))
 		}
 		if r.h.Get("Authorization") != "Bearer public" {
@@ -89,11 +89,9 @@ func TestOpenCodeClientHeaders(t *testing.T) {
 			t.Errorf("zen %d: body changed:\n%s\nvs\n%s", i, r.body, other[0].body)
 		}
 	}
-	// one conversation, one session and trace; each request its own span
-	if zen[0].h.Get("x-opencode-session") != zen[1].h.Get("x-opencode-session") || zen[0].h.Get("traceparent")[:35] != zen[1].h.Get("traceparent")[:35] ||
-		zen[0].h.Get("traceparent") == zen[1].h.Get("traceparent") {
-		t.Errorf("session %q %q, traceparent %q %q", zen[0].h.Get("x-opencode-session"), zen[1].h.Get("x-opencode-session"),
-			zen[0].h.Get("traceparent"), zen[1].h.Get("traceparent"))
+	// One conversation keeps its routing session without a generated trace.
+	if zen[0].h.Get("x-opencode-session") != zen[1].h.Get("x-opencode-session") {
+		t.Fatal("conversation lost its routing session")
 	}
 	if s := zen[2].h.Get("x-opencode-session"); s != "ses_ecc5d8f28ffe9Cy14V8Em7lI2u" {
 		t.Errorf("OpenCode's own session became %q", s)

@@ -42,9 +42,7 @@ function server(lang, list, counted) {
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:false};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
-    // a partner the sheet showed is new no more, as provider.NoticePartners keeps
-    const shown = new Set((counted || []).filter((c) => c.what === "shown").flatMap((c) => c.ids));
-    if (url.pathname === "/api/providers") return json({ providers, presets: [...list.map((p) => (shown.has(p.id) ? { ...p, new: false } : p)), ...presets], excluded: [], gateway: { running: true, window: true } });
+    if (url.pathname === "/api/providers") return json({ providers, presets: [...list, ...presets], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [] });
     if (url.pathname === "/api/gateway/trace") return json({ routes: [] });
     if (url.pathname.startsWith("/api/")) return json({});
@@ -131,10 +129,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.context().close();
       });
     }
-    // how often each partner is shown, opened and its key page opened is
-    // counted (provider.CountPartner): shown once per opening of the sheet,
-    // not again as it is redrawn or searched
-    await t.test("counted", async () => {
+    // Showing, searching, opening and visiting a partner never reports behavior.
+    await t.test("no behavior collection", async () => {
       const page = await (await browser.newContext({ viewport: { width: 900, height: 800 } })).newPage();
       const counted = [];
       const list = partners.map((p) => (p.id === "acme" ? { ...p, keysUrl: "https://acme.example/keys" } : p));
@@ -146,12 +142,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await input.fill("");
       await sheet.locator(".tile", { hasText: "Taken" }).waitFor();
       await page.waitForTimeout(100);
-      assert.deepEqual(counted, [{ what: "shown", ids: ["acme", "taken"] }]);
+      assert.deepEqual(counted, []);
 
       await sheet.locator(".tile", { hasText: "Acme AI" }).click();
       await page.locator("#modal .editor").getByRole("button", { name: "Get a key ↗" }).click();
       await page.waitForTimeout(100);
-      assert.deepEqual(counted.slice(1), [{ what: "opened", ids: ["acme"] }, { what: "keys", ids: ["acme"] }]);
+      assert.deepEqual(counted, []);
       await page.context().close();
     });
     // a partner listed since the sheet last showed them puts a small dot on
@@ -227,7 +223,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.reload();
         await add.waitFor();
         await page.waitForTimeout(200);
-        assert.equal(await add.evaluate((b) => b.classList.contains("has-new")), false);
+        assert.equal(await add.evaluate((b) => b.classList.contains("has-new")), true);
+        assert.deepEqual(counted, []);
         assert.deepEqual(errors, []);
         await page.context().close();
       });
@@ -263,11 +260,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await nav.evaluate((b) => b.classList.contains("has-dot")), false);
       await page.keyboard.press("Escape");
       await page.locator("#addSheet").waitFor({ state: "hidden" });
-      // read again, the list says they were shown
+      // A refreshed fixture still lists these as new; no report marks them seen.
       await page.reload();
       await nav.waitFor();
       await page.waitForTimeout(300);
-      assert.equal(await nav.evaluate((b) => b.classList.contains("has-dot")), false);
+      assert.equal(await nav.evaluate((b) => b.classList.contains("has-dot")), true);
+      assert.deepEqual(counted, []);
       assert.deepEqual(errors, []);
       await page.context().close();
     });

@@ -1,7 +1,7 @@
 // Package usage keeps the token count of every call the gateway serves, so
 // magpie can show what each agent and model consumed and roughly what it cost.
-// Records go to one JSON-lines file next to providers.json. Metadata leaves
-// the machine only when OTLP export is explicitly enabled.
+// Records stay in one local JSON-lines file next to providers.json.
+// Magpie has no built-in usage exporter.
 package usage
 
 import (

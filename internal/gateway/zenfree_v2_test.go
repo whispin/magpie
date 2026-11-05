@@ -14,14 +14,9 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// #3491 (laomao04_65777 on Discord): Zen's free models answered 429 "Free
-// usage limit reached. Free models work in OpenCode" to magpie while real
-// OpenCode on the same machine was served. A free model is now asked as
-// OpenCode 2.2.5 asked it (../provider/testdata/opencode-2.2.5-chat.json),
-// on every protocol: at its v2 path, with only the headers it sends (none
-// of the agent's own), its environment block for the folder the agent says
-// it works in, and that folder's project id.
-func TestZenFreeAsOpenCode225(t *testing.T) {
+// Keep OpenCode's protocol routing across APIs without Magpie-generated
+// tracking or local metadata. A mock does not establish live Zen acceptance.
+func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	var capture struct {
@@ -37,7 +32,7 @@ func TestZenFreeAsOpenCode225(t *testing.T) {
 	transport := map[string]bool{"host": true, "content-length": true, "accept-encoding": true, "connection": true}
 	var want []string
 	for _, kv := range capture.Headers {
-		if !transport[strings.ToLower(kv[0])] {
+		if name := strings.ToLower(kv[0]); !transport[name] && name != "b3" && name != "traceparent" && name != "x-opencode-project" {
 			want = append(want, strings.ToLower(kv[0]))
 		}
 	}
@@ -120,8 +115,10 @@ func TestZenFreeAsOpenCode225(t *testing.T) {
 		if r.h.Get("User-Agent") != provider.OpenCodeUserAgent() || r.h.Get("Accept") != "*/*" {
 			t.Errorf("%s: User-Agent %q Accept %q", c.name, r.h.Get("User-Agent"), r.h.Get("Accept"))
 		}
-		if p := r.h.Get("x-opencode-project"); p != provider.OpenCodeProject(dir) {
-			t.Errorf("%s: project %q, want %q (%s's)", c.name, p, provider.OpenCodeProject(dir), dir)
+		for _, name := range []string{"x-opencode-project", "b3", "traceparent"} {
+			if value := r.h.Get(name); value != "" {
+				t.Errorf("%s: generated %s: %q", c.name, name, value)
+			}
 		}
 		sys := systemText(r.body)
 		if !strings.Contains(sys, provider.OpenCodeEnvironment(dir)) || strings.Count(sys, "<env>") != 1 {
@@ -132,7 +129,7 @@ func TestZenFreeAsOpenCode225(t *testing.T) {
 	// OpenCode's own request through magpie: its block and project as it
 	// sent them, nothing added
 	got = nil
-	own := provider.OpenCodeEnvironment("/somewhere/else")
+	own := "<env>\n  Working directory: /caller/supplied\n  Caller detail: keep this unchanged\n</env>"
 	ownJSON, _ := json.Marshal("You are opencode.\n" + own)
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"zen/mimo-v2.6-flash-free","messages":[{"role":"system","content":`+string(ownJSON)+`},{"role":"user","content":"hi"}]}`))
 	req.Header.Set("x-opencode-project", "0123456789abcdef0123456789abcdef01234567")
