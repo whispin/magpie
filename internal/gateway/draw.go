@@ -467,9 +467,21 @@ func kindModel(p provider.Provider, id string) catalog.Model {
 // AutoDrawer is the model magpie draws with when the Settings name none:
 // a ChatGPT account's, which its plan pays for, else the cheapest of the
 // models the API keys set up can draw with, the newest of those whose price
-// isn't known. "" when none can.
+// isn't known. A GPT Image that a newer one set up supersedes is never its
+// choice (StarBits on X): an OpenAI key lists gpt-image-2.6-sunburst with no
+// price, so cost alone left Automatic on the priced gpt-image-2. A GPT Image
+// with no price is costed as the newest priced one, as OpenAI has priced each
+// alike (gpt-image-2 to 2.6: $5 in, $30 out). "" when none can.
 func AutoDrawer() string {
-	best, bestCost, bestDate := "", 0.0, ""
+	type cand struct {
+		ref, released string
+		cost          float64
+		priced, gen   bool
+		key           gptImageGen
+	}
+	var cands []cand
+	newest, newestPriced := gptImageGen{}, gptImageGen{}
+	familyCost, haveFamilyCost := 0.0, false
 	for _, p := range provider.All() {
 		if !p.On() || p.DecideOnly() || drawsWorkBuddy(p) {
 			// WorkBuddy's images cost the plan's credits: it draws only
@@ -483,19 +495,83 @@ func AutoDrawer() string {
 				// refused the others (chatgpt.com: 403, #545)
 				continue
 			}
-			cost := 1e9
+			c := cand{ref: p.ID + "/" + m.ID, released: m.Released, cost: 1e9}
 			switch {
 			case drawsCodex(p), drawsGrok(p):
-				cost = 0 // a ChatGPT or Grok plan's images come with it
+				c.cost, c.priced = 0, true // a ChatGPT or Grok plan's images come with it
 			case m.Price != nil:
-				cost = m.Price.Input + m.Price.Output
+				c.cost, c.priced = m.Price.Input+m.Price.Output, true
 			}
-			if best == "" || cost < bestCost || cost == bestCost && m.Released > bestDate {
-				best, bestCost, bestDate = p.ID+"/"+m.ID, cost, m.Released
+			// a ChatGPT account's name says nothing of the model its
+			// backend draws with (#1865), so it is never one superseded
+			if k, ok := gptImageGenOf(m.ID); ok && !drawsCodex(p) {
+				c.gen, c.key = true, k
+				if newest.less(k) {
+					newest = k
+				}
+				if c.priced && (!haveFamilyCost || newestPriced.less(k)) {
+					newestPriced, familyCost, haveFamilyCost = k, c.cost, true
+				}
 			}
+			cands = append(cands, c)
+		}
+	}
+	best, bestCost, bestDate := "", 0.0, ""
+	for _, c := range cands {
+		if c.gen && c.key.less(newest) {
+			continue
+		}
+		if c.gen && !c.priced && haveFamilyCost {
+			c.cost = familyCost
+		}
+		if best == "" || c.cost < bestCost || c.cost == bestCost && c.released > bestDate {
+			best, bestCost, bestDate = c.ref, c.cost, c.released
 		}
 	}
 	return best
+}
+
+// gptImageGen orders OpenAI's image models: by version (gpt-image-2.6 over
+// 2.5 over 2 over 1.5; dall-e and chatgpt-image-latest, unversioned, under
+// every gpt-image), then by variant (the base or Sunburst, the most capable,
+// over Flare over mini). A dated snapshot is its model's version.
+type gptImageGen struct {
+	version float64
+	variant int
+}
+
+func (g gptImageGen) less(o gptImageGen) bool {
+	return g.version < o.version || g.version == o.version && g.variant < o.variant
+}
+
+// gptImageGenOf is id's place among OpenAI's image models, a namespace
+// (openai/gpt-image-2) aside; false for any other model.
+func gptImageGenOf(id string) (gptImageGen, bool) {
+	id = strings.ToLower(id[strings.LastIndexByte(id, '/')+1:])
+	g := gptImageGen{variant: 2}
+	switch {
+	case strings.Contains(id, "mini"):
+		g.variant = 0
+	case strings.Contains(id, "flare"):
+		g.variant = 1
+	}
+	rest, ok := strings.CutPrefix(id, "gpt-image-")
+	if !ok {
+		if strings.HasPrefix(id, "dall-e") || strings.HasPrefix(id, "chatgpt-image") {
+			return gptImageGen{}, true
+		}
+		return gptImageGen{}, false
+	}
+	n := 0
+	for n < len(rest) && (rest[n] >= '0' && rest[n] <= '9' || rest[n] == '.') {
+		n++
+	}
+	v, err := strconv.ParseFloat(rest[:n], 64)
+	if err != nil {
+		return gptImageGen{}, false
+	}
+	g.version = v
+	return g, true
 }
 
 // picture is an image sent along to draw from, or one drawn.
@@ -635,7 +711,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 			if keyHeld {
 				keeps = groupKeeps(keyWho, g, ms)
 			}
-			t := s.drawingTries(g, ms, keeps)
+			t := s.drawingTries(g, ms, keeps, drawsModel)
 			if len(t) == 0 && keeps != nil {
 				fail(403, keyModelError(keyWho, d.Model))
 				return
@@ -790,8 +866,15 @@ func groupToMake(asked string, p provider.Provider, model string, find func(ref 
 // own keys or accounts by drawOnAccounts. A member planning leaves out (all
 // its keys barred, say) goes last, so its refusal is the one told only
 // when every other failed too; one a calling key may not use (keeps, when
-// not nil) is never asked.
-func (s *Server) drawingTries(g provider.Group, ms []provider.Member, keeps map[string]bool) []provider.Member {
+// not nil) is never asked. A group with chat models beside the ones that
+// make it (makes) is asked on those alone: its chat members are its
+// conversations', and asking one to draw sends the request to a model, or
+// a provider's images API, the user never put there to draw
+// (changqiu4890 on Discord).
+func (s *Server) drawingTries(g provider.Group, ms []provider.Member, keeps map[string]bool, makes func(p provider.Provider, model string) bool) []provider.Member {
+	if slices.ContainsFunc(ms, func(m provider.Member) bool { return makes(m.Provider, m.Model) }) {
+		ms = slices.DeleteFunc(slices.Clone(ms), func(m provider.Member) bool { return !makes(m.Provider, m.Model) })
+	}
 	byRef := map[string]provider.Member{}
 	for _, m := range ms {
 		if ref := m.Provider.ID + "/" + m.Model; byRef[ref].Model == "" {
@@ -1872,8 +1955,8 @@ func (s *Server) drawGemini(ctx context.Context, p provider.Provider, model stri
 		parts = append(parts, map[string]any{"inlineData": map[string]string{"mimeType": pic.Mime, "data": base64.StdEncoding.EncodeToString(pic.Data)}})
 	}
 	cfg := map[string]any{"responseModalities": []string{"TEXT", "IMAGE"}}
-	if r := aspectOf(d.Size); r != "" {
-		cfg["imageConfig"] = map[string]string{"aspectRatio": r}
+	if c := imageConfigOf(model, d.Size); c != nil {
+		cfg["imageConfig"] = c
 	}
 	body, _ := json.Marshal(map[string]any{"contents": []map[string]any{{"role": "user", "parts": parts}}, "generationConfig": cfg})
 	base := strings.TrimSuffix(strings.TrimRight(p.Base(provider.Chat), "/"), "/openai")
@@ -1949,6 +2032,13 @@ func (s *Server) drawCodeAssist(ctx context.Context, p provider.Provider, model 
 		parts = append(parts, Part{Kind: Image, MediaType: pic.Mime, Data: base64.StdEncoding.EncodeToString(pic.Data)})
 	}
 	req := &Request{Messages: []Message{{Role: "user", Parts: parts}}, draws: true}
+	if c := imageConfigOf(model, d.Size); c != nil {
+		// the size and shape the images API asked, in the field a Gemini
+		// client's own imageConfig arrives in, which buildCodeAssistSent
+		// puts in generationConfig
+		b, _ := json.Marshal(c)
+		req.ImageConfig = b
+	}
 	return s.eachDrawing(d.N, func() (drawn, int, error) {
 		// one each: the drawings are asked for at once
 		ask := s.askTranslated(p, provider.CodeAssist, model, http.Header{}, http.Header{})
@@ -2029,6 +2119,52 @@ func (s *Server) eachDrawing(n int, ask func() (drawn, int, error)) (drawn, int,
 // or "auto".
 func aspectOf(size string) string {
 	return aspectAmong(size, []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"})
+}
+
+// imageSizeOf is the Gemini imageSize bucket an images API size asks for:
+// the smallest whose long side covers the size asked, and "" when there is
+// nothing to ask. Only 2K and 4K go out: a size at or under the model's 1K
+// default is drawn at anyway, and imageSize isn't every image model's
+// (Vertex lists 1K, 2K, 4K), so the buckets under 1K aren't asked for what
+// the default already gives. A ratio given as one ("16:9") says nothing in
+// pixels, and is "" too.
+func imageSizeOf(size string) string {
+	w, h, ok := strings.Cut(strings.ToLower(strings.TrimSpace(size)), "x")
+	if !ok {
+		return ""
+	}
+	x, err1 := strconv.ParseFloat(w, 64)
+	y, err2 := strconv.ParseFloat(h, 64)
+	if err1 != nil || err2 != nil || x <= 0 || y <= 0 {
+		return ""
+	}
+	switch m := math.Max(x, y); {
+	case m > 2048:
+		return "4K"
+	case m > 1024:
+		return "2K"
+	}
+	return ""
+}
+
+// imageConfigOf is the imageConfig an images API size asks a Gemini image
+// model to draw at: the ratio the size is nearest, with the imageSize
+// beside it when the size asks past the model's 1K default. Gemini 2.x
+// image models draw at 1K only and Google documents imageSize for the
+// Gemini 3 image models, so a 2.x model is sent the ratio alone, as
+// before. nil for none.
+func imageConfigOf(model, size string) map[string]string {
+	c := map[string]string{}
+	if r := aspectOf(size); r != "" {
+		c["aspectRatio"] = r
+	}
+	if s := imageSizeOf(size); s != "" && !strings.HasPrefix(strings.ToLower(model), "gemini-2") {
+		c["imageSize"] = s
+	}
+	if len(c) == 0 {
+		return nil
+	}
+	return c
 }
 
 // grokAspects are the aspect ratios Grok's Imagine API takes.
