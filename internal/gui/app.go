@@ -328,6 +328,7 @@ func Run(version string, showMain bool, link string) error {
 	if devRole() == "backend" {
 		return devBackend(func(w Windows) http.Handler { return Handler(w, startBackend()) })
 	}
+
 	// A restart to update on a Mac or Linux started this one beside the
 	// magpie before, which hands it the gateway (handover.go).
 	startExe, _ = update.Executable()

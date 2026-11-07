@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/appdir"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // isDownloadFolder: Downloads and Desktop, where they are kept (the
@@ -65,4 +66,29 @@ func hide(p string) {
 	if a, err := windows.GetFileAttributes(u); err == nil {
 		windows.SetFileAttributes(u, a|windows.FILE_ATTRIBUTE_HIDDEN)
 	}
+}
+
+// installKey holds InstallLocation, the folder the user chose to install
+// magpie in (Settle). Uninstall removes it.
+const installKey = `Software\magpie`
+
+// ForgetInstallDir takes out the record of the folder magpie was
+// installed in, and its key once nothing else is in it.
+func ForgetInstallDir() error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, installKey, registry.SET_VALUE|registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	err = k.DeleteValue("InstallLocation")
+	n, _ := k.Stat()
+	k.Close()
+	if err != nil && err != registry.ErrNotExist {
+		return err
+	}
+	if n != nil && n.ValueCount == 0 && n.SubKeyCount == 0 {
+		if err := registry.DeleteKey(registry.CURRENT_USER, installKey); err != nil && err != registry.ErrNotExist {
+			return err
+		}
+	}
+	return nil
 }
