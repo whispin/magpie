@@ -23,7 +23,7 @@ test("privacy: public executable assets contain no telemetry sender", () => {
 test("privacy: public sponsor links bypass the deployed tracking redirector", () => {
   for (const path of ["../README.md", "../README.zh-CN.md", "./public/index.html"]) {
     const text = readFileSync(new URL(path, import.meta.url), "utf8");
-    assert.doesNotMatch(text, /href="(?:https:\/\/usemagpie\.ai)?\/go\//, path);
+    assert.doesNotMatch(text, /(?:href="|\]\()(?:https:\/\/usemagpie\.ai)?\/go\//, path);
   }
 });
 
