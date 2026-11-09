@@ -86,3 +86,52 @@ No production service, live account, agent configuration, installed application
 or remote deployment was changed. No push or signing is performed. Windows
 GUI/CLI build, PE metadata, version/help/license smoke and ZIP/hash evidence
 are recorded beside the resulting artifacts after execution.
+
+## Second refresh — upstream 195d79939
+
+The later refresh preserves local `b7a1101e9ab07a4d9559cb223a5faf3ee63cb94d`
+on `backup/local-before-upstream-20261109-b7a1101e9` and merges 70 incoming
+commits through `195d79939e215828c8b1cca73650b1d5c5cb8318`. The worktree
+was clean before pulling; no empty preservation commit was made. This section
+and the new `dist/privacy-20261109-195d79939/evidence/` supersede the earlier
+refresh record for the new package. They do not replace the earlier artifacts.
+
+### Source disposition
+
+- The merge restored `internal/otlp/otel_wire.go`, its exporter tests and
+  `plugins/otel/otel.go`. The existing retired-exporter source regression
+  failed on all three before removal. Deleted them and the gateway exporter
+  tests; retained the absent exporter registration, collector assets and
+  telemetry controls. Legacy settings/environment values remain inert.
+- Resolved the automatic installer conflict in favor of the existing inert
+  implementation: startup cannot switch to an unreviewed installed binary.
+  Removed new tests of that retired installer; retained the valid stat helper
+  test and the executable-identity behavioral privacy tests.
+- Preserved the current worker without PostHog capture/bootstrap, analytics
+  relay, visitor-IP forwarding or icon proxy. Wrangler observability stays
+  disabled; partner/sponsor links remain direct and unattributed.
+- Kept the privacy documentation in English, Chinese and Japanese, regenerated
+  `llms-full.txt`, and replaced instructions for the removed collector tests.
+
+### Checks observed for this refresh
+
+- Privacy/archive/market and builtin checks passed in settings, settingsapi,
+  source, update, library, provider, gui, gateway and davsync. Local observer
+  and body-retention checks passed in usage, gateway and pluginrt.
+- Site privacy/source/worker run: 70 passed, zero failed. Chromium/WebKit
+  privacy settings in five languages and local archive checks in en/zh:
+  14 passed, zero failed, using existing Playwright 1.62.1 and cached engines.
+- Native Windows `go vet ./...` and Linux amd64 `go vet -tags nogui ./...`
+  passed. After test-fixture repair, update vet passed on both platforms.
+- Complete settings, settingsapi and source packages passed. The initial
+  complete update run exposed a Windows dpkg fixture using an NTFS alternate
+  stream (`magpie:amd64.list`) and a wall-clock moving-download test. The
+  fixture now uses an ordinary file on Windows while keeping Linux multiarch
+  coverage; the moving-download test uses a virtual clock and local pipe,
+  still exercising download, byte integrity, single-attempt and step behavior.
+  Both failed cases passed after repair; the complete update package then
+  passed. No runtime timeout or package detection behavior was changed.
+
+The earlier Limits section also applies to this refresh. Build identity,
+PE metadata, binary smoke and archive verification are recorded against the
+new committed source beside the artifacts after they actually execute.

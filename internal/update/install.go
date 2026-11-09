@@ -23,3 +23,4 @@ var (
 	downloadFolder = isDownloadFolder
 	fileVersion    = exeVersion
 )
+

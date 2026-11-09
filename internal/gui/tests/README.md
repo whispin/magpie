@@ -68,7 +68,9 @@ Chromium and WebKit and every language: a wrong key is told so in the
 page's language and shows nothing; the right one shows its limit, its
 usage and most used model, picks that model, and gives Claude Code, Codex,
 OpenAI-compatible and curl setup at the address the page was opened at,
-with a placeholder until "Put my key in the setup" is ticked. A reload
+with a placeholder until "Put my key in the setup" is ticked. Claude
+Code's setup names the pick as ANTHROPIC_MODEL alone and each tier's
+model as the gateway's `tiers` says, leaving out a tier with none. A reload
 keeps the key in the tab, Forget takes it away, and no request carries the
 key in its address. A read-only key gets no setup. Gateway → Gateway keys
 shows the page's address (the LAN one, or `MAGPIE_PUBLIC_URL`) with a
@@ -391,6 +393,13 @@ one's editor. English and Chinese, Chromium and WebKit, with the API faked.
 the key's field and its placeholder is the field's hint, while a way labelled
 only "API key" keeps "<name> API key"; the provider's own icon shows on its
 row. English and Chinese, Chromium and WebKit, with the API faked.
+
+`plugin-ask-ways.test.cjs` checks a moved subscription whose plugin's
+first way asks a question first (Kiro's sign-in methods): the question
+offers "Other ways to sign in…", which shows every way, the API key among
+them, and a later question doesn't; the plugin's labels, messages and hints
+show in the window's language when it gives them by language, else as
+written. English and Chinese, Chromium and WebKit, with the API faked.
 
 `plugin-market.test.cjs` checks the Plugins tab: Discover lists the
 suggested plugins in their two sections, a card installs its plugin and
@@ -2200,24 +2209,17 @@ Creator emails and recorded provider IDs appear separately in request details.
 Third-party OpenCode gateway calls retain the actual relay. These regressions
 run in Chromium and WebKit, English and Chinese.
 
-`otel.test.cjs` checks OTLP export and metrics start off, endpoint and masked
-headers save in English and Chinese, environment overrides are indicated, and
-other preference saves retain OTLP choices. It also checks all three content modes,
-reload persistence, and readable consent and full-width fields in narrow windows.
-It runs in Chromium and WebKit
-with the real assets and an isolated API fixture:
+`privacy-usage-stats.test.cjs` checks that this privacy build exposes no daily
+statistics sharing controls or OTLP collector page, without saving telemetry
+preferences or raising page errors. It uses the real assets and isolated API
+fixtures in all five languages, Chromium and WebKit:
 
 ```sh
-node --test internal/gui/tests/otel.test.cjs internal/gui/tests/otel-langfuse.test.cjs
+node --test internal/gui/tests/privacy-usage-stats.test.cjs internal/gui/tests/request-archive.test.cjs
 ```
 
-`otel-langfuse.test.cjs` checks the Langfuse setup: picking Langfuse and giving
-two keys saves Cloud EU's endpoint, the Basic header, the ingestion header,
-metrics off and export on, and nothing is saved on one key alone; Cloud US and
-a self-hosted address change only the endpoint. A Langfuse set up by hand opens
-with its keys filled in, nothing saved on opening, and a changed key keeps its
-other headers, metrics and export choice; another collector's headers aren't
-carried over. Every language at 1100, 520 and 360px, in Chromium and WebKit.
+The request archive remains local even when encrypted S3 sync is configured.
+The removed OTLP and Langfuse setup pages have no browser tests to enable them.
 
 `account-arrange.test.cjs` drags a subscription's accounts and a provider's
 keys by their rows (no handle) in every routing mode, and by Alt+↑/↓: the
