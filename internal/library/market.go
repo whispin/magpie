@@ -1264,8 +1264,8 @@ const magpieIconURL = "https://usemagpie.ai/favicon.png"
 //go:embed magpie-icon.png
 var magpieIcon []byte
 
-// Icon is a market icon, fetched once and kept on disk: only an icon the
-// market gave out is fetched, so the page can't have magpie fetch anything else.
+// Icon serves embedded bytes or an existing local cache. Merely displaying
+// a market result never contacts the icon's remote host.
 func Icon(u string) ([]byte, string, error) {
 	if u == magpieIconURL {
 		return slices.Clone(magpieIcon), "image/png", nil
@@ -1277,59 +1277,7 @@ func Icon(u string) ([]byte, string, error) {
 			return b, string(ct), nil
 		}
 	}
-	if !offered(u) {
-		return nil, "", errors.New("not an icon of the market's")
-	}
-	b, ct, err := fetchImage(u)
-	if err != nil {
-		return nil, "", err
-	}
-	if file != "" {
-		_ = os.MkdirAll(filepath.Dir(file), 0o755)
-		if os.WriteFile(file, b, 0o644) == nil {
-			_ = os.WriteFile(file+".type", []byte(ct), 0o644)
-		}
-	}
-	return b, ct, nil
-}
-
-func offered(u string) bool {
-	if !strings.HasPrefix(u, "https://") {
-		return false
-	}
-	if slices.ContainsFunc(featured, func(m MarketServer) bool { return m.Icon == u }) || slices.ContainsFunc(popularServers(), func(m MarketServer) bool { return m.Icon == u }) {
-		return true
-	}
-	if rest, ok := strings.CutPrefix(u, "https://github.com/"); ok && strings.HasSuffix(rest, ".png?size=96") && !strings.Contains(strings.TrimSuffix(rest, ".png?size=96"), "/") {
-		return true // an owner's avatar
-	}
-	if l, err := loadLocked(); err == nil && slices.Contains(slices.Collect(maps.Values(l.Icons)), u) {
-		return true // one a server was added with
-	}
-	seenServers.Lock()
-	defer seenServers.Unlock()
-	for _, m := range seenServers.m {
-		if m.Icon == u {
-			return true
-		}
-	}
-	return false
-}
-
-// fetchImage downloads an icon from the address its author published.
-func fetchImage(u string) ([]byte, string, error) {
-	b, err := get(u, "image/*", 1<<20)
-	if err != nil {
-		return nil, "", err
-	}
-	ct := http.DetectContentType(b)
-	if strings.Contains(string(b[:min(len(b), 512)]), "<svg") {
-		ct = "image/svg+xml"
-	}
-	if !strings.HasPrefix(ct, "image/") {
-		return nil, "", fmt.Errorf("%s isn't an image", u)
-	}
-	return b, ct, nil
+	return nil, "", errors.New("market icon is not cached locally")
 }
 
 // ---- fetching ---------------------------------------------------------------

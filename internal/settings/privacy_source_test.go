@@ -62,3 +62,27 @@ func TestPrivacyBuildContainsNoPartnerCollectionOrIconRelay(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacyBuildContainsNoRemoteUpdateSenders(t *testing.T) {
+	for _, name := range []string{
+		"internal/provider/remote_update.go",
+		"internal/cli/providers_cli.go",
+		"internal/cli/serve_update.go",
+		"internal/gui/update.go",
+		"internal/gui/update_remote.go",
+		"internal/gateway/remote_update.go",
+	} {
+		source, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{"AskRemoteUpdate(", "UpdateRemotes(", "KeepRemotesUpdated(", "serveUpdateAsked(", "updateAsked(", "SetUpdater(", "selfUpdater"} {
+			if strings.Contains(string(source), forbidden) {
+				t.Errorf("retired automatic remote-update path %q remains in %s", forbidden, name)
+			}
+		}
+	}
+}

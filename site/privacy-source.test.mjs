@@ -9,6 +9,13 @@ test("privacy: worker has no dormant analytics sender or relay", () => {
   assert.doesNotMatch(source, /posthog|cloudflareinsights\.com|session_recording|enable_heatmaps|navigator\.sendBeacon|WEB_ANALYTICS/i);
 });
 
+test("privacy: site helper modules have no analytics sender", () => {
+  for (const name of readdirSync(new URL("./", import.meta.url)).filter((name) => name.endsWith(".js"))) {
+    const source = readFileSync(new URL(name, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /posthog\s*\.|us(?:-assets)?\.i\.posthog\.com|cloudflareinsights\.com|navigator\.sendBeacon\s*\(|session_recording|enable_heatmaps/i, name);
+  }
+});
+
 test("privacy: worker deployment does not enable platform observability", () => {
   const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   assert.match(config, /"observability"\s*:\s*\{\s*"enabled"\s*:\s*false\s*\}/);

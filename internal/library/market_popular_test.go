@@ -88,12 +88,9 @@ func TestMarketServersPopular(t *testing.T) {
 	if _, ok := marketServer("io.github.feat/copy"); ok {
 		t.Fatal("a featured one's copy is kept")
 	}
-	// a popular one is installed by its id, and its icon is fetched
+	// A popular one is installed by its id.
 	if m, ok := marketServer("io.github.o5/m5"); !ok || m.Runs != "npx" {
 		t.Fatalf("by id: %+v %v", m, ok)
-	}
-	if !offered("https://big.dev/i.png") {
-		t.Fatal("popular icon not offered")
 	}
 
 	found, _ := MarketServers("files")

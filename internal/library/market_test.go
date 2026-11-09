@@ -151,22 +151,6 @@ func TestIcons(t *testing.T) {
 	}
 }
 
-func TestOffered(t *testing.T) {
-	sandbox(t)
-	for u, want := range map[string]bool{
-		featured[0].Icon:                          true,
-		gh("someone"):                             true,
-		"https://github.com/a/b.png?size=96":      false, // not an owner's
-		"http://github.com/someone.png?size=96":   false,
-		"https://evil.example/tracker.png":        false,
-		"https://github.com/someone.png?size=960": false,
-	} {
-		if got := offered(u); got != want {
-			t.Errorf("offered(%s) = %v", u, got)
-		}
-	}
-}
-
 // skillsSh is skills.sh as the market reads it: its front page with the
 // list in its data, and a page for each skill.
 func skillsSh(t *testing.T) *atomic.Int64 {
@@ -237,7 +221,7 @@ func TestFeaturedSkills(t *testing.T) {
 		t.Fatalf("market: %+v", list)
 	}
 	for _, m := range list[:2] {
-		if !m.Official || !m.Featured || m.Description == "" || m.Icon != gh("magpie-community") || !offered(m.Icon) {
+		if !m.Official || !m.Featured || m.Description == "" || m.Icon != gh("magpie-community") {
 			t.Fatalf("magpie's own: %+v", m)
 		}
 	}
@@ -282,7 +266,7 @@ func TestInstallFromRegistry(t *testing.T) {
 	if i < 0 || slices.ContainsFunc(list, func(m MarketServer) bool { return m.ID == "io.github.acme/old" }) {
 		t.Fatalf("found: %+v", list)
 	}
-	if list[i].Have != "" || !offered("https://acme.dev/logo.png") {
+	if list[i].Have != "" || list[i].Icon != "https://acme.dev/logo.png" {
 		t.Fatalf("before: %+v", list[i])
 	}
 
@@ -302,12 +286,12 @@ func TestInstallFromRegistry(t *testing.T) {
 	if s.Name != "acme" || s.URL != "https://acme.dev/mcp" || s.Headers["Authorization"] != "Bearer k-123" || !slices.Equal(s.Agents, []string{"claude"}) {
 		t.Fatalf("server: %+v", s)
 	}
-	// its icon stays with it, and stays one magpie will fetch, once the
-	// market has forgotten it
+	// The icon identifier stays saved after the market forgets it;
+	// displaying it still uses only embedded bytes or the local cache.
 	seenServers.Lock()
 	clear(seenServers.m)
 	seenServers.Unlock()
-	if serverIcon(l, s) != "https://acme.dev/logo.png" || !offered("https://acme.dev/logo.png") {
+	if serverIcon(l, s) != "https://acme.dev/logo.png" {
 		t.Fatalf("icon: %q", serverIcon(l, s))
 	}
 	v, err := Read(nil)

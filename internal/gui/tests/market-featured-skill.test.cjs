@@ -36,12 +36,12 @@ function serve(lang, asked) {
     }
     if (url.pathname === "/api/library/market/servers") return json({ items: [] });
     if (url.pathname === "/api/library/market/skills") return json({ items: structuredClone(items) });
-    // magpie-community's avatar fails its first fetch, as GitHub's did on
-    // the user's first look, and comes on the second; acme's never comes
+    // The app serves a local cache hit for its own skill; an uncached icon
+    // returns 404 immediately and is replaced by the entry's initial.
     if (url.pathname === "/api/library/icon") {
       const u = url.searchParams.get("u");
       asked[u] = (asked[u] || 0) + 1;
-      if (u.includes("magpie-community") && asked[u] > 1) return route.fulfill({ body: PNG, contentType: "image/png" });
+      if (u.includes("magpie-community")) return route.fulfill({ body: PNG, contentType: "image/png" });
       return route.fulfill({ status: 404, body: "" });
     }
     if (url.pathname === "/api/groups") return json({ groups: [] });
@@ -99,16 +99,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator(".mk-sheet").waitFor();
       assert.deepEqual(await ext().allTextContents(), ["skills.sh", "github.com/acme/skills"]);
       assert.equal(await page.locator(".mk-sheet .mk-badge").count(), 1); // installs
-
-      // a picture that failed once is asked again; one that fails twice is
-      // its initial
+      // A cached picture is shown; a missing one falls back immediately.
       await own.locator(".mk-icon img").evaluate((i) => new Promise((ok) => (i.complete && i.naturalWidth ? ok() : i.addEventListener("load", ok))));
       assert.equal(await own.locator(".mk-icon.mono").count(), 0);
       await pdf.locator(".mk-icon.mono").waitFor();
       assert.equal(await pdf.locator(".mk-mono").textContent(), "A");
-      // (the sheet draws its picture too, so it is asked at least twice)
-      assert(asked["https://github.com/magpie-community.png?size=96"] >= 2);
-      assert(asked["https://github.com/acme.png?size=96"] >= 2);
 
       assert.deepEqual(errors, []);
     });
