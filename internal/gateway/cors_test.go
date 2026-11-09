@@ -295,9 +295,9 @@ func TestForeignPagesRefused(t *testing.T) {
 			t.Errorf("%q to %s: %d %s", c.origin, c.host, w.Code, w.Body)
 		}
 	}
-	// usemagpie.ai still reads the Omarchy theme, and only that
-	if w := do(call{"GET", "/v1/magpie/omarchy", ""}, "https://usemagpie.ai", "127.0.0.1:3425", loop, ""); w.Code == http.StatusForbidden {
-		t.Errorf("usemagpie.ai's Omarchy theme: %d %s", w.Code, w.Body)
+	// The website has no exemption to read local theme metadata.
+	if w := do(call{"GET", "/v1/magpie/omarchy", ""}, "https://usemagpie.ai", "127.0.0.1:3425", loop, ""); w.Code != http.StatusForbidden {
+		t.Errorf("website reached retired local metadata route: %d %s", w.Code, w.Body)
 	}
 }
 

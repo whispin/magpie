@@ -16,7 +16,7 @@ test("privacy: public executable assets contain no telemetry sender", () => {
   assert.ok(files.length > 0, "no public executable assets inspected");
   for (const name of files) {
     const source = readFileSync(new URL(name.replaceAll("\\", "/"), root), "utf8");
-    assert.doesNotMatch(source, /posthog\s*\.|cloudflareinsights\.com|navigator\.sendBeacon\s*\(|sentry\.init\s*\(|session_recording|enable_heatmaps/i, name);
+    assert.doesNotMatch(source, /posthog\s*\.|cloudflareinsights\.com|navigator\.sendBeacon\s*\(|sentry\.init\s*\(|session_recording|enable_heatmaps|\/v1\/magpie\/omarchy/i, name);
   }
 });
 

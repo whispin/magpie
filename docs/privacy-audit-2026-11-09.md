@@ -135,3 +135,28 @@ refresh record for the new package. They do not replace the earlier artifacts.
 The earlier Limits section also applies to this refresh. Build identity,
 PE metadata, binary smoke and archive verification are recorded against the
 new committed source beside the artifacts after they actually execute.
+
+### Final local-metadata boundary
+
+The backend review found the website-readable `/v1/magpie/omarchy` endpoint:
+it exposed local theme, palette and font metadata through a CORS/private-network
+exception. This was not an outbound HTTP sender but disclosed local desktop
+metadata to website code. Removed its handler, routes, origin/environment
+exception and website polling/permission/cached-theme path. Native GUI theme
+integration remains separate; the website keeps built-in palettes and the
+browser light/dark preference.
+
+`TestPrivacyWebsiteCannotReadLocalTheme` failed before removal on CORS and
+private-network headers and successful OPTIONS responses. It passes after
+removal through the real handler/lanGuard alongside foreign-page, proxy and
+read-only-route checks. Remaining checks are recorded in artifact evidence.
+
+Intentional external Codex telemetry forwarding creates no Magpie payload and
+is preserved with provider/model/auth requests, encrypted sync and configured
+plugins. The backend/dependency audit found no further Magpie-owned reporting
+sender. Third-party plugin internals and live network behavior are not certified.
+
+The native theme browser regression initially assumed one fixed 260px wheel
+step revealed its control after font rows were added. It now uses the existing
+reader `reach` helper; application layout and native theme code are unchanged.
+Final browser and platform results appear in artifact evidence.

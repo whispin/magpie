@@ -1,28 +1,10 @@
-// usemagpie.ai on Omarchy (omarchy.org), the Hyprland desktop: the pages draw
-// themselves in Omarchy's own look (its theme's palette, its monospace font,
-// square flat surfaces framed in the accent) and, where magpie runs on the
-// same computer, in the very theme Omarchy has on, followed as it changes.
-// Each page loads this only in a Linux desktop browser, or once a reader
-// turned it on (?omarchy=1); elsewhere nothing here runs.
-//
-// Omarchy is told by its font: it installs "omarchy" (its logo, U+E900)
-// system-wide, and a page may load a local font by name. The theme comes from
-// magpie's gateway, GET http://127.0.0.1:3425/v1/magpie/omarchy, which only
-// usemagpie.ai may read. Chrome asks the reader before a site reaches this
-// computer, so the page asks magpie by itself only once that was allowed;
-// until then it takes Omarchy's default theme for light or dark, and the chip
-// in the corner offers to follow the computer, or any built-in theme.
-//
-// localStorage "omarchy": {on: true|false (unset: when Omarchy is found),
-// seen: Omarchy was found here, pick: a built-in theme's name ("" follows the
-// computer), live: what magpie last told, painted at once next time}.
-// ?omarchy=1|0|<theme> sets it.
+// The website offers built-in Omarchy palettes without reading the local app.
+// Native desktop theme integration is separate and remains unchanged.
 (() => {
   const root = document.documentElement;
   const lang = (root.lang || "en").slice(0, 2);
   const T = (en, zh, ja, de) => ({ zh, ja, de })[lang] ?? en;
   const KEY = "omarchy";
-  const GATEWAY = "http://127.0.0.1:3425/v1/magpie/omarchy";
   // Omarchy 4's themes (/usr/share/omarchy/themes/*/colors.toml): mode,
   // background, foreground, bright foreground, dim text, accent, green, red,
   // yellow
@@ -55,6 +37,7 @@
 
   let st = {};
   try { st = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+  delete st.live; // discard previously cached local desktop metadata
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
 
   const q = new URLSearchParams(location.search);
@@ -82,21 +65,6 @@
     };
   }
 
-  // what magpie's windows draw with (internal/omarchy Vars), as the page's
-  // palette; a value that isn't a plain colour, length or font list is refused
-  const plain = /^[\w\s#%.,()"'-]{1,200}$/;
-  function fromMagpie(th) {
-    const v = (th && th.vars) || {};
-    const p = {
-      name: String(th.name || ""), mode: th.mode === "light" ? "light" : "dark",
-      bg: v["--bg"], fg: v["--fg"], hi: v["--fg-hi"] || v["--fg"], dim: v["--muted"], accent: v["--accent"], accentFg: v["--accent-fg"],
-      card: v["--card"], code: v["--skel"] || v["--card"], line: v["--line"], sel: v["--om-sel"] || v["--accent-soft"], edge: v["--om-edge"] || v["--accent"],
-      green: v["--green"], red: v["--red"], yellow: v["--amber"], font: v["--font"] || "", radius: v["--om-radius"] || "0px", border: v["--om-border"] || "2px",
-    };
-    for (const [k, x] of Object.entries(p)) if (k !== "name" && k !== "font" && !(typeof x === "string" && plain.test(x))) return null;
-    if (p.font && !plain.test(p.font)) p.font = "";
-    return p;
-  }
 
   let parsing = true; // this script runs while the page is parsed
   let style = null, cur = null;
@@ -175,95 +143,25 @@
 
   function choose() {
     if (st.pick && THEMES[st.pick]) return builtin(st.pick);
-    const live = st.live && fromMagpie(st.live);
-    if (live) return live;
     return builtin(GUESS[scheme()]);
   }
   const light = matchMedia("(prefers-color-scheme: light)");
   function scheme() { return light.matches ? "light" : "dark"; }
 
-  // magpie on this computer: "live" (it answered), "ask" (the browser will
-  // ask the reader first), "denied" (the reader said no), "absent" (no magpie
-  // answered), "" (not asked yet)
-  let status = "", timer = 0, reached = false, missed = 0, asks = 0;
-  async function allowed() {
-    for (const name of ["loopback-network", "local-network-access"]) {
-      try { return (await navigator.permissions.query({ name })).state; } catch {}
-    }
-    return "granted"; // a browser that doesn't ask (Firefox, Safari)
-  }
-  async function ask(byReader) {
-    clearTimeout(timer);
-    const n = ++asks; // a later ask (both permissions turning) polls in its place
-    if (!byReader && !reached) {
-      const s = await allowed();
-      if (s !== "granted") { status = s === "denied" ? "denied" : "ask"; render(); return; }
-    }
-    try {
-      const ctl = new AbortController();
-      // the reader may be answering the browser's question meanwhile
-      const t = setTimeout(() => ctl.abort(), byReader ? 120000 : 5000);
-      const r = await fetch(GATEWAY, { cache: "no-store", signal: ctl.signal });
-      clearTimeout(t);
-      if (!r.ok) throw new Error(r.status);
-      const th = await r.json();
-      const p = fromMagpie(th);
-      if (!p) throw new Error("theme");
-      status = "live";
-      missed = 0;
-      reached = true; // the browser let it through: asked again freely
-      const keep = { name: th.name, mode: th.mode, stamp: th.stamp, vars: th.vars };
-      const changed = !st.live || st.live.stamp !== th.stamp;
-      st.live = keep;
-      save();
-      if (!st.pick && (changed || !cur || cur.name !== p.name)) paint(p); else render();
-    } catch {
-      // once reached, one slow answer (Omarchy setting a theme reloads
-      // Hyprland meanwhile) isn't magpie gone: asked again as often
-      if (byReader || !reached || ++missed > 1) {
-        status = byReader && (await allowed()) === "denied" ? "denied" : "absent";
-        render();
-      }
-    }
-    // followed while the page shows: a theme picked in Omarchy's menu comes
-    // through within seconds
-    if (n === asks && !st.pick && document.visibilityState === "visible" && status !== "ask" && status !== "denied") {
-      timer = setTimeout(() => ask(false), status === "live" || reached ? 3000 : 30000);
-    }
-  }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && cur && !st.pick && status !== "ask" && status !== "denied") ask(false);
-  });
 
-  // until magpie answers, Omarchy's default for light or dark follows the
-  // desktop as it turns (a theme set in Omarchy's menu turns it), and a page
-  // the browser lets through later (its prompt, its site settings) starts
-  // following then, both without a reload
+  // The default palette follows the browser's light/dark preference.
   let watching = false;
   function watch() {
     if (watching) return;
     watching = true;
     light.addEventListener("change", () => {
-      if (!cur || st.pick || status === "live") return;
-      const live = st.live && st.live.mode === scheme() && fromMagpie(st.live);
-      // the theme magpie last told is off the desktop now: a reload shows
-      // what this shows, not that one
-      if (!live && st.live) { delete st.live; save(); }
-      paint(live || builtin(GUESS[scheme()]));
+      if (cur && !st.pick) paint(builtin(GUESS[scheme()]));
     });
-    for (const name of ["loopback-network", "local-network-access"]) {
-      navigator.permissions?.query({ name }).then((p) => p.addEventListener("change", () => {
-        if (!cur || st.pick || status === "live") return;
-        if (p.state === "granted") ask(false);
-        else if (p.state === "denied") { clearTimeout(timer); status = "denied"; render(); }
-      }), () => {});
-    }
   }
 
   function start() {
     watch();
     paint(choose());
-    if (!st.pick) ask(false);
   }
 
   // the chip in the corner, Omarchy's logo and the theme: open, it follows
@@ -288,27 +186,15 @@
       return;
     }
     const following = !st.pick;
-    const note = {
-      live: T(`Following ${cur.name} via magpie`, `正在跟随 ${cur.name}（来自 magpie）`, `magpie 経由で ${cur.name} に追従中`, `Folgt ${cur.name} über magpie`),
-      ask: T("Ask magpie on this computer for the theme", "向本机的 magpie 询问当前主题", "このコンピュータの magpie にテーマを尋ねる", "magpie auf diesem Rechner nach dem Theme fragen"),
-      denied: T("The browser blocks this page from reaching magpie", "浏览器禁止了本页访问本机的 magpie", "ブラウザがこのページから magpie への接続をブロックしています", "Der Browser verhindert, dass diese Seite magpie erreicht"),
-      absent: T("magpie isn't running on this computer", "本机没有运行 magpie", "このコンピュータで magpie が動いていません", "magpie läuft auf diesem Rechner nicht"),
-      "": T("Asking magpie…", "正在询问 magpie…", "magpie に問い合わせ中…", "Frage magpie …"),
-    }[status];
     const rows = Object.keys(THEMES).map((n) => {
       const [mode, bg, fg, , , accent] = THEMES[n].split(" ");
       const on = st.pick === n ? " on" : "";
       return `<button class="om-row${on}" type="button" role="menuitemradio" aria-checked="${!!on}" data-pick="${n}"><span class="om-sw" style="background:#${bg};color:#${fg}"><i style="background:#${accent}"></i><i style="background:#${fg}"></i></span>${n}${mode === "light" ? ' <span class="om-dim">light</span>' : ""}</button>`;
     }).join("");
-    // not let through yet: the chip says what one click does
-    const cta = status === "ask" && following && !open
-      ? `<button class="om-cta" type="button" data-ask title="${esc(T("Your browser will ask to let this page reach magpie on this computer", "浏览器会询问是否允许本页访问本机的 magpie", "このページがこのコンピュータの magpie に接続してよいか、ブラウザが尋ねます", "Ihr Browser fragt, ob diese Seite magpie auf diesem Rechner erreichen darf"))}">${esc(T("Follow my Omarchy theme", "跟随 Omarchy 主题", "Omarchy のテーマに合わせる", "Meinem Omarchy-Theme folgen"))}</button>`
-      : "";
-    bar.innerHTML = cta + `<button class="om-chip${status === "live" && following ? " live" : ""}" type="button" aria-haspopup="menu" aria-expanded="${open}"><span class="om-logo" aria-hidden="true"></span><span class="om-name">${esc(cur.name || "omarchy")}</span></button>`
+    bar.innerHTML = `<button class="om-chip" type="button" aria-haspopup="menu" aria-expanded="${open}"><span class="om-logo" aria-hidden="true"></span><span class="om-name">${esc(cur.name || "omarchy")}</span></button>`
       + (open ? `<div class="om-menu" role="menu">
         <div class="om-h">Omarchy</div>
-        <button class="om-row${following ? " on" : ""}" type="button" role="menuitemradio" aria-checked="${following}" data-pick=""><span class="om-sw om-follow"></span>${esc(T("Follow this computer", "跟随这台电脑", "このコンピュータに合わせる", "Diesem Rechner folgen"))}</button>
-        <div class="om-note">${status === "ask" ? `<button class="om-ask" type="button" data-ask>${esc(note)} →</button>` : esc(note)}${status === "absent" ? ` · <a href="/#download">${esc(T("Get magpie", "下载 magpie", "magpie を入手", "magpie holen"))}</a>` : ""}</div>
+        <button class="om-row${following ? " on" : ""}" type="button" role="menuitemradio" aria-checked="${following}" data-pick=""><span class="om-sw om-follow"></span>${esc(T("Follow light/dark preference", "跟随浅色或深色偏好", "ライト・ダーク設定に合わせる", "Hell/Dunkel-Einstellung folgen"))}</button>
         <div class="om-h">${esc(T("Themes", "主题", "テーマ", "Themes"))}</div>
         <div class="om-list">${rows}</div>
         <button class="om-row om-quit" type="button" data-off>${esc(T("Turn off Omarchy look", "关闭 Omarchy 风格", "Omarchy スタイルをオフ", "Omarchy-Look ausschalten"))}</button>
@@ -324,13 +210,11 @@
       bar.querySelector(".om-row.on")?.scrollIntoView({ block: "nearest" });
       return;
     }
-    if (b.hasAttribute("data-ask")) { st.pick = ""; save(); status = ""; render(); ask(true); return; }
     if (b.hasAttribute("data-off")) { st.on = false; save(); location.reload(); return; }
     if (b.hasAttribute("data-pick")) {
       st.pick = b.dataset.pick;
       save();
-      if (st.pick) { clearTimeout(timer); paint(builtin(st.pick)); }
-      else { paint(choose()); if (status !== "live") { status = ""; render(); ask(true); } else ask(false); }
+      paint(st.pick ? builtin(st.pick) : choose());
     }
   }
 

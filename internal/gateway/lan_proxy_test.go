@@ -133,8 +133,8 @@ func TestProxiedLoopbackRoutes(t *testing.T) {
 	if c := call("GET", "/v1/magpie/quotas", append([]string{"x-api-key", secrets[0]}, cf...)...); c != 200 {
 		t.Fatal("quotas through a tunnel with the key:", c)
 	}
-	if c := call("GET", "/v1/magpie/omarchy", append([]string{"x-api-key", secrets[0]}, cf...)...); c != http.StatusForbidden {
-		t.Fatal("the Omarchy theme is this machine's only:", c)
+	if c := call("GET", "/v1/magpie/omarchy", append([]string{"x-api-key", secrets[0]}, cf...)...); c != http.StatusNotFound {
+		t.Fatal("the website theme route is removed:", c)
 	}
 	if c := call("POST", "/mcp/docs", cf...); c != http.StatusUnauthorized {
 		t.Fatal("MCP through a tunnel without the key:", c)
