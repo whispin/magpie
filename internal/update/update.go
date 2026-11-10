@@ -99,6 +99,11 @@ func LatestIn(ctx context.Context, lang string) (*Release, error) {
 	return nil, ErrDisabled
 }
 
+// LatestEvery is disabled with the other release feeds in this build.
+func LatestEvery(ctx context.Context, lang string) (*Release, error) {
+	return nil, ErrDisabled
+}
+
 // Released reports whether v is a release version rather than a build from
 // source ("dev", "0bcb2cc-dirty", git describe's "v0.1.0-3-g0bcb2cc");
 // only releases update themselves.

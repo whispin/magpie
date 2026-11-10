@@ -24,6 +24,9 @@ func TestPrivacyUpdateFeedsNeverContactNetwork(t *testing.T) {
 		if release, err := LatestIn(ctx, lang); release != nil || !errors.Is(err, ErrDisabled) {
 			t.Errorf("LatestIn(%q) = %v, %v", lang, release, err)
 		}
+		if release, err := LatestEvery(ctx, lang); release != nil || !errors.Is(err, ErrDisabled) {
+			t.Errorf("LatestEvery(%q) = %v, %v", lang, release, err)
+		}
 		if notes, err := NotesBetween(ctx, "0.1.1", "0.1.2", lang); len(notes) != 0 || err != nil {
 			t.Errorf("NotesBetween(%q) = %v, %v", lang, notes, err)
 		}
