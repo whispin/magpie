@@ -72,7 +72,7 @@ func importRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, in)
 	})
-	// fetch the picture a link named, once the user has the dialog open. The
+	// Fetch the picture a link named only after the user confirms Add or Replace.
 	// URL is validated again in provider.FetchIcon: this handler only ever
 	// fetches into the icons folder and answers with the reference.
 	mux.HandleFunc("POST /api/import/icon", func(rw http.ResponseWriter, r *http.Request) {

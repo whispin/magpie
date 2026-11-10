@@ -28,6 +28,11 @@ to enable this fork's policy.
 The settings API carries legacy telemetry preferences unchanged for file
 compatibility; they are not writable settings in the page or terminal.
 
+Import links show a local placeholder until Add or Replace is confirmed. Opening,
+redrawing or cancelling the dialog does not fetch the link author's remote icon.
+After confirmation the public-HTTPS icon import remains available; a failed logo
+does not prevent saving the provider. See `import-link-icon-privacy.test.cjs`.
+
 The desktop app stays in the executable the user opened. Startup does not call the upstream self-installer. `update.Settle` and `update.Settled` are inert, and `update.Forward` returns `ErrDisabled`: this build neither installs itself from Downloads/Desktop/temp nor switches to another installed copy based on numeric version, changes PATH as part of automatic installation, or cleans files named by `MAGPIE_INSTALLED_FROM`. A companion continues to name the selected executable. Explicit command-line setup remains available. See [install.go](../../internal/update/install.go) and [privacy_install_test.go](../../internal/update/privacy_install_test.go).
 
 ## Responsibilities and sources of truth

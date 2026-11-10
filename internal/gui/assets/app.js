@@ -10495,19 +10495,17 @@ function parseContexts(text) {
   return { map };
 }
 
-// fetchImportIcon: the link's logo, swapped in when it lands; a failure is silent
+// fetchImportIcon runs only after Add or Replace; a failed logo does not block import.
 function fetchImportIcon(p, head, ed) {
   const host = hostOf(p.iconUrl);
   const note = el("div", "hint", t("Fetching {host}’s icon…", { host: host || t("the vendor") }));
   ed.append(note);
-  api("import/icon", { url: p.iconUrl }).then((r) => {
+  return api("import/icon", { url: p.iconUrl }).then((r) => {
     p.icon = r.icon;
-    delete p.iconUrl;
     const old = head.firstChild;
     const now = icon(p.icon);
     old ? old.replaceWith(now) : head.prepend(now);
-    note.remove();
-  }).catch(() => note.remove());
+  }).catch(() => {}).finally(() => { delete p.iconUrl; note.remove(); });
 }
 
 // Scan off the loading path, at most once a minute; an import forces one,
@@ -10851,14 +10849,12 @@ function renderImport(im) {
   if (p.balanceURL) ed.append(...field(t("Balance URL"), el("code", "imp-bal", [p.balanceMethod, p.balanceURL, p.balancePath].filter(Boolean).join(" ")), ""));
   if (im.replaces) ed.append(edAligned(el("div", "warnbox soft", t("Replaces your {name}, key and all.", { name: im.replaces }))));
 
-  // icon= over the catalog's or preset's, fetched once the dialog is open
-  if (p.iconUrl) fetchImportIcon(p, h, ed);
-
   const addBtn = el("button", "text primary", t(im.replaces ? "Replace" : "Add"));
-  const add = () => {
+  const add = async () => {
     const n = (im.name ?? p.name).trim();
     if (!n) { name.focus(); return status(t("Give it a name"), "warn"); }
     saving(addBtn, t(im.replaces ? "Replacing…" : "Adding…"));
+    if (p.iconUrl) await fetchImportIcon(p, h, ed);
     providerAction("save", { ...p, name: n, key: (im.key ?? p.key ?? "").trim() }, t("{name} added", { name: n }));
   };
   addBtn.onclick = add;

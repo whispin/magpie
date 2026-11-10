@@ -2750,3 +2750,11 @@ tone, #26251E. It checks that the row draws that picture as a mask in the
 text colour, and that it shows in both themes, all five languages, at 980px
 and 420px, in Chromium and WebKit (chen2652). `ARTIFACT_DIR` keeps the row's
 screenshots.
+
+## Import-link icon privacy
+
+`import-link-icon-privacy.test.cjs` checks that opening, redrawing and cancelling
+an import makes no icon request. Add and Replace fetch the explicitly imported
+icon before saving; a failed icon does not stop the import. Both engines, all
+five languages, narrow and wide windows; APIs and keys are isolated fixtures.
+
