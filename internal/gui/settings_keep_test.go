@@ -163,6 +163,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		ClientAgents:         map[string]string{"hermes-codex-thread-bridge": "codex"},
 		PlainNames:           true,
 		PlainOwnNames:        true,
+		AgentSuffix:          map[string]string{"pi": "off"},
 		BareModelIDs:         true,
 		CodexAgentsV1:        true,
 		CodexTitles:          "off",
@@ -170,7 +171,9 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		CodexPredictions:     "off",
 		CodexAutoReview:      "fake/m1",
 		CodexSubagentModel:   "codex/gpt-6-astra",
+		CodexServiceTier:     "priority",
 		DesktopSubagentModel: "fake/m2",
+		DshCompactModel:      "fake/m1",
 		ChinaMirror:          true,
 		NPMRegistry:          "https://npm.corp.example",
 		CodexAutoReset:       []string{"me@example.com"},
@@ -195,6 +198,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		SearchAll:            true,
 		SearchCount:          9,
 		NoAccountDiscovery:   true,
+		AgentTelemetryOff:    true,
 		RedactModel:          true,
 		RedactModelName:      "astrlink-guard",
 		RedactModelScore:     map[string]float64{"astrlink-guard": 0.9},
@@ -207,13 +211,22 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.ClaudeRunsMost = 3
 	was.RequestArchiveLocal, was.RequestArchiveLocalMB = true, 256
 	was.ProxyCustom = "http://me:secret@proxy.example:8080"
+	was.PluginProxyCustom = "http://me:secret@plugins.example:8080"
 	was.PanelShortcut = "Ctrl+Alt+K"
+	was.Proxies = []settings.NamedProxy{{ID: "p1", Name: "Office", URL: "http://proxy.example:8080"}} // their own routes, /api/proxies/*
+	was.ProxyNames = map[string]string{"p1": "Office"}
+	was.ContextCap = 200000                           // its own route, POST /api/settings/context-cap
 	was.SearcherThen = []string{"fake/m1", "fake/m2"} // set in its own row
 	was.RouterNote = "Los Angeles"                    // the Library's servers/hub-note
 	was.RouterAllTools = true                         // the Library's servers/hub-tools
 	was.BusyLoad = 150                                // the Routing page's busy-load
+	was.MTLS = true                                   // Network and sharing's settings/mtls
+	was.HTTPS = true                                  // Network and sharing's settings/https
 	// the Routing groups page's defaults for every group (groups/defaults)
 	was.GroupSink, was.GroupFirstToken, was.GroupPatience = true, 30, 120
+	// Retired telemetry preferences remain inert but survive unrelated saves.
+	was.OTel = settings.OTel{Enabled: true, Endpoint: "https://collector.example"}
+	was.NoStats, was.NoUsageStats = true, true
 	if err := settings.Save(was); err != nil {
 		t.Fatal(err)
 	}

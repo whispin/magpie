@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/lazyre"
 )
 
 // OpenCodeVersion is the oldest OpenCode release magpie says it is to
@@ -78,7 +78,7 @@ func openCodeLatest() string {
 	return v
 }
 
-var openCodeVersionRe = regexp.MustCompile(`^\d{1,4}\.\d{1,4}\.\d{1,6}$`)
+var openCodeVersionRe = lazyre.New(`^\d{1,4}\.\d{1,4}\.\d{1,6}$`)
 
 // openCodeAskVersion is the latest version u says, or "" when it can't be
 // read, isn't a release version or is older than OpenCodeVersion (a stale
@@ -298,7 +298,7 @@ func zenFreeProbe(proto Protocol, body string) string {
 
 // openCodeHasEnvironment matches OpenCode's environment block: <env>, a
 // Working directory: line and </env>.
-var openCodeHasEnvironment = regexp.MustCompile(`<env>[\s\S]*Working directory:[\s\S]*</env>`)
+var openCodeHasEnvironment = lazyre.New(`<env>[\s\S]*Working directory:[\s\S]*</env>`)
 
 // OpenCodeHasEnvironment says whether a system prompt already carries
 // OpenCode's environment block, as OpenCode's own does.
@@ -313,7 +313,7 @@ func OpenCodeEnvironment(_ string) string {
 	return "Here is some useful information about the environment you are running in:\n<env>\n  Working directory: not provided\n</env>"
 }
 
-var openCodeIDRe = regexp.MustCompile(`^[a-z]{3}_[0-9a-f]{12}[0-9A-Za-z]{14}$`)
+var openCodeIDRe = lazyre.New(`^[a-z]{3}_[0-9a-f]{12}[0-9A-Za-z]{14}$`)
 
 const base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 

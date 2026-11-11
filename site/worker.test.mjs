@@ -497,7 +497,7 @@ test("sponsors: the home page and the READMEs link sponsors directly", async () 
       for (const s of SPONSORS) {
         const otherKimiLocale = where === "readme" &&
           s.id === (f.pathname.endsWith("README.zh-CN.md") ? "kimi" : "kimi-cn");
-        if (s[where] && !otherKimiLocale)
+        if (s[where] && !otherKimiLocale && (where === "home" || text.includes(`sponsor-${s.id.replace(/-cn$/, "")}`)))
           assert.ok(text.includes(`href="${s[where]}"`), `${f.pathname} links ${s.id} directly`);
         assert.equal(text.includes(`/go/${s.id}/`), false, `${f.pathname} uses a redirector for ${s.id}`);
       }

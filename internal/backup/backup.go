@@ -64,18 +64,21 @@ func isBackupJSON(data []byte) bool {
 
 // Bundle is what a backup holds.
 type Bundle struct {
-	Version     int                        `json:"version"`
-	Created     time.Time                  `json:"created"`
-	App         string                     `json:"app,omitempty"` // the magpie that made it
-	Keys        bool                       `json:"keys"`          // whole-backup credential policy
-	Providers   []provider.Provider        `json:"providers"`
-	Icons       map[string][]byte          `json:"icons,omitempty"`  // pictures picked for providers, by file name
-	Groups      []provider.Group           `json:"groups,omitempty"` // the user's model groups
-	Settings    *settings.Settings         `json:"settings,omitempty"`
-	GatewayKeys *[]access.Key              `json:"gatewayKeys,omitempty"`
-	Profiles    map[string]profile.Profile `json:"profiles,omitempty"`
-	Agents      map[string]string          `json:"agents,omitempty"`  // every agent's fields as they are now
-	Library     *library.Bundle            `json:"library,omitempty"` // nil from a magpie before it, or with none
+	Version     int                 `json:"version"`
+	Created     time.Time           `json:"created"`
+	App         string              `json:"app,omitempty"` // the magpie that made it
+	Keys        bool                `json:"keys"`          // whole-backup credential policy
+	Providers   []provider.Provider `json:"providers"`
+	Icons       map[string][]byte   `json:"icons,omitempty"`  // pictures picked for providers, by file name
+	Groups      []provider.Group    `json:"groups,omitempty"` // the user's model groups
+	Settings    *settings.Settings  `json:"settings,omitempty"`
+	GatewayKeys *[]access.Key       `json:"gatewayKeys,omitempty"`
+	// AccountGroups are the account groups gateway keys name (LeiWang_2000
+	// on X), carried with the keys; nil from a magpie before them.
+	AccountGroups *[]access.AccountGroup     `json:"accountGroups,omitempty"`
+	Profiles      map[string]profile.Profile `json:"profiles,omitempty"`
+	Agents        map[string]string          `json:"agents,omitempty"`  // every agent's fields as they are now
+	Library       *library.Bundle            `json:"library,omitempty"` // nil from a magpie before it, or with none
 	// Searches are the web search APIs (#419), their keys with the
 	// providers'; nil from a magpie before them.
 	Searches *[]provider.SearchAPI `json:"searches,omitempty"`
@@ -90,6 +93,10 @@ type Bundle struct {
 	// the providers they serve come with them. Their sign-ins don't, as a
 	// subscription's don't. Nil from a magpie before them.
 	Plugins *[]plugin.Entry `json:"plugins,omitempty"`
+	// Proxies are the proxies kept by name, which providers, accounts and
+	// Settings name as "@id". They travel with the providers, passwords
+	// only when the providers' keys do; nil from a magpie before them.
+	Proxies *[]settings.NamedProxy `json:"proxies,omitempty"`
 	// Sync can carry one part's credentials without changing the others'
 	// Keys policy; these are absent from older backups and whole collects.
 	ProvidersKeys *bool `json:"providersKeys,omitempty"`
@@ -158,6 +165,8 @@ func (b Bundle) scopedKeys(part string) bool {
 		own = b.SettingsKeys
 	case "library":
 		own = b.LibraryKeys
+	case "providers":
+		own = b.ProvidersKeys
 	}
 	if own != nil {
 		return *own
@@ -197,6 +206,15 @@ func Collect(keys bool, app string) (Bundle, error) {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return b, err
 		}
+		if _, err := os.Stat(access.GroupsPath()); err == nil {
+			groups, err := access.ExportGroups()
+			if err != nil {
+				return b, err
+			}
+			b.AccountGroups = &groups
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return b, err
+		}
 	}
 	for _, p := range stored {
 		if !keys {
@@ -224,6 +242,14 @@ func Collect(keys bool, app string) (Bundle, error) {
 		searches = append(searches, a)
 	}
 	b.Searches = &searches
+	// the saved proxies ride with the providers that name them
+	proxies := settings.Load().Proxies
+	if !keys {
+		proxies = settings.WithoutProxyPasswords(proxies)
+	}
+	if len(proxies) > 0 {
+		b.Proxies = &proxies
+	}
 	// a settings.json that can't be read stops it too: carried as the
 	// defaults, it would put them over the settings where it is put back,
 	// or on every other computer sync mirrors it to (#2269)
@@ -232,6 +258,8 @@ func Collect(keys bool, app string) (Bundle, error) {
 		if err != nil {
 			return b, err
 		}
+		// the saved proxies hold passwords and are this computer's own (KeepOwn)
+		s.Proxies = nil
 		if !keys {
 			s.LANKey, s.LANKeyID = "", ""
 			s.OTel.Headers = nil
@@ -418,6 +446,12 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		r.SignIns = &res
 	}
 	if parts.Providers {
+		// the proxies first: a provider's choice of one is checked against them
+		if b.Proxies != nil {
+			if err := settings.RestoreProxies(*b.Proxies, b.scopedKeys("providers")); err != nil {
+				return r, fmt.Errorf("putting the saved proxies in: %w", err)
+			}
+		}
 		for name, data := range b.Icons {
 			if f := provider.IconFile(name); f != "" && len(data) <= provider.MaxIcon {
 				if _, err := os.Stat(f); err != nil {
@@ -495,6 +529,15 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		}
 		if err := settings.Save(s); err != nil {
 			return r, err
+		}
+		// the groups before the keys that name them
+		if keys && b.AccountGroups != nil {
+			if err := access.RestoreGroups(*b.AccountGroups); err != nil {
+				if rollback := settings.Save(cur); rollback != nil {
+					return r, errors.Join(err, fmt.Errorf("could not restore original settings after account-group restore failed: %w", rollback))
+				}
+				return r, err
+			}
 		}
 		if keys && b.GatewayKeys != nil {
 			if err := access.Restore(*b.GatewayKeys); err != nil {

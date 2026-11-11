@@ -94,3 +94,35 @@ test("privacy: partner requests, redirects and HTML send no analytics", async (t
   await Promise.all(pending);
   assert.deepEqual(outbound, [], "no visit or click is sent to a collector");
 });
+
+test("privacy: localized vendor guides contain no affiliate attribution", () => {
+  for (const lang of ["", "zh/", "ja/"]) {
+    const page = readFileSync(new URL(`./public/docs/${lang}kimi.html`, import.meta.url), "utf8");
+    const links = [...page.matchAll(/href="(https:[^"]+)"/g)].map((m) => new URL(m[1].replaceAll("&amp;", "&")));
+    for (const link of links) assert.equal(link.searchParams.has("aff"), false, `${lang}${link.hostname} includes affiliate attribution`);
+  }
+});
+
+test("privacy: retired plugin report and like endpoints neither store nor forward data", async (t) => {
+  const previous = globalThis.fetch;
+  const outgoing = [];
+  globalThis.fetch = async (url) => { outgoing.push(String(url)); throw new Error("unexpected network request"); };
+  t.after(() => { globalThis.fetch = previous; });
+  const stored = [];
+  const env = {
+    ASSETS: { fetch: async () => new Response("not found", { status: 404 }) },
+    PLUGINS: { prepare(sql) { stored.push(sql); throw new Error("removed collector accessed storage"); } },
+  };
+  const pending = [];
+  const ctx = { waitUntil(p) { pending.push(p); } };
+  for (const path of ["report", "like"]) {
+    const req = new Request(`https://usemagpie.ai/api/plugins/${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.10" },
+      body: JSON.stringify({ id: "a".repeat(32), plugins: ["private-plugin"], plugin: "private-plugin", on: true }),
+    });
+    assert.equal((await worker.fetch(req, env, ctx)).status, 404, path);
+  }
+  await Promise.all(pending);
+  assert.deepEqual(stored, [], "no installed-plugin or address metadata reaches storage");
+  assert.deepEqual(outgoing, [], "no plugin metadata leaves the worker");
+});

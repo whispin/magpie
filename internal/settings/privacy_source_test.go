@@ -86,3 +86,28 @@ func TestPrivacyBuildContainsNoRemoteUpdateSenders(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacyBuildContainsNoPluginReporting(t *testing.T) {
+	for _, name := range []string{
+		"internal/gui/plugins_counts.go",
+		"internal/gui/assets/plugincounts.js",
+		"internal/plugin/public.go",
+		"site/pluginstats.js",
+	} {
+		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
+			t.Errorf("plugin installation reporting source restored: %s", name)
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPrivacyBuildContainsNoNotificationUpload(t *testing.T) {
+	for _, name := range []string{"internal/bark", "internal/gui/bark_daily.go", "internal/gui/bark_text.go", "internal/gui/assets/bark.js"} {
+		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
+			t.Errorf("automatic notification/statistics upload source restored: %s", name)
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}

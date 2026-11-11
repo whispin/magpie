@@ -178,11 +178,13 @@ export default {
     return withWall(await env.ASSETS.fetch(req), env, url);
   },
   // the crons (wrangler.jsonc's triggers): every quarter hour the ledger
-  // the Stable channel is chosen from, every five minutes the newest and
+  // the Stable channel is chosen from and Discover's old counts pruned, every five minutes the newest and
   // the Stable release's files into R2
   async scheduled(event, env, ctx) {
     if (event.cron === MIRROR_CRON) ctx.waitUntil(keepFiles(ctx, env));
-    else ctx.waitUntil(keepLedger(env, Date.now()));
+    else {
+      ctx.waitUntil(keepLedger(env, Date.now()));
+    }
   },
 };
 

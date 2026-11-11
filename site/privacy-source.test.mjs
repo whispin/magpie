@@ -30,3 +30,12 @@ test("privacy: bundled browser extension has no telemetry sender", () => {
     assert.doesNotMatch(source, /posthog\s*\.|cloudflareinsights\.com|navigator\.sendBeacon\s*\(|sentry\.init\s*\(|session_recording|enable_heatmaps/i, name);
   }
 });
+
+test("privacy: plugin inventory and likes have no collector or storage binding", () => {
+  const names = readdirSync(new URL("./", import.meta.url));
+  assert.ok(!names.includes("pluginstats.js"), "plugin inventory collector restored");
+  const worker = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.doesNotMatch(worker, /pluginStats|prunePlugins|pluginstats/);
+  const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  assert.doesNotMatch(config, /d1_databases|"PLUGINS"/);
+});

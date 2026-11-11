@@ -515,3 +515,5 @@ remembering its layer (`Source`):
 ## Privacy build
 
 The Observability plugin, collector settings page and OTLP exporters are removed. Plugin icons use embedded data or existing local caches; displaying plugins never fetches their HTTPS icon URLs. Legacy saved telemetry settings and environment overrides are inert. Third-party plugins retain their documented network capabilities; this does not prevent their own telemetry.
+
+Discover does not collect or upload an installation identifier, installed-plugin inventory or likes. The daily statistics package, plugin inventory collector, GUI counts/like routes and module, website collection handlers, pruning job and D1 binding are removed, not disabled behind preferences. Discover keeps public npm download counts and GitHub stars without reporting what is installed here. See `TestPrivacyBuildContainsNoPluginReporting` and `site/privacy-source.test.mjs`.
