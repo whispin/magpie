@@ -61,6 +61,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await settingsDrawn(page);
       assert.equal(await page.locator("#barkRow, #barkDailyRow").count(), 0);
       assert.equal(await page.locator("#turnDoneSegs").count(), 1, "local notification controls remain");
+      await page.goto("http://magpie.test/?view=settings&tab=network");
+      await settingsDrawn(page);
+      assert.equal(await page.locator("#updateProxyRow").count(), 0, "retired updater has no proxy control");
+      assert.equal(await page.locator("#pluginProxyRow").count(), 1, "plugin downloads keep their proxy control");
       await context.close();
       assert.deepEqual(errors, []);
     });

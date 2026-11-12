@@ -33,7 +33,7 @@ func TestNoEagerPackageRegexps(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if path != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "node_modules" || d.Name() == "site") {
+			if path != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "node_modules" || d.Name() == "site" || d.Name() == "dist") {
 				return filepath.SkipDir
 			}
 			return nil

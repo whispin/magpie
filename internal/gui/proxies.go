@@ -33,7 +33,7 @@ type savedProxyJSON struct {
 }
 
 type proxyUseJSON struct {
-	Where    string `json:"where,omitempty"` // "global" or "plugins"; else a provider
+	Where    string `json:"where,omitempty"` // "global", "plugins" or "updates"; else a provider
 	Provider string `json:"provider,omitempty"`
 	Account  string `json:"account,omitempty"`
 }

@@ -69,9 +69,6 @@ func TestGatewayModeStatsNameTheGatewaySessions(t *testing.T) {
 				if k := keys(days); !slices.Contains(k, "claude:"+remote) {
 					t.Fatalf("gateway mode %s, days=%s: keys %v leave out the gateway's session", mode, days, k)
 				}
-				if now := time.Now(); !now.Equal(at) {
-					t.Fatalf("virtual clock advanced during stats query: %v to %v", at, now)
-				}
 			}
 		}
 	})

@@ -1,6 +1,12 @@
 package settings
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // Existing settings and inherited environment variables must not restore
 // telemetry when a user moves to the privacy build.
@@ -20,5 +26,27 @@ func TestPrivacyBuildIgnoresTelemetryConfiguration(t *testing.T) {
 	}
 	if o.Enabled || o.Sessions || o.Bodies || o.BodiesWhole || o.Metrics || o.Endpoint != "" || len(o.Headers) != 0 {
 		t.Fatalf("legacy configuration enabled telemetry: %+v", o)
+	}
+}
+
+func TestPrivacyBuildDropsRetiredUpdateProxyConfiguration(t *testing.T) {
+	var s Settings
+	if err := json.Unmarshal([]byte(`{"theme":"dark","updateProxy":"http://user:retired-update-secret@127.0.0.1:8080","updateProxyCustom":"http://user:retired-custom-secret@127.0.0.1:8081"}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(s); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(Dir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, retired := range []string{"updateProxy", "retired-update-secret", "retired-custom-secret"} {
+		if strings.Contains(string(b), retired) {
+			t.Errorf("retired updater configuration persisted: %s", retired)
+		}
+	}
+	if Load().Theme != "dark" {
+		t.Fatal("unrelated preference was not preserved")
 	}
 }
