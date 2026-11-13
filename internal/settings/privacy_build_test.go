@@ -31,7 +31,7 @@ func TestPrivacyBuildIgnoresTelemetryConfiguration(t *testing.T) {
 
 func TestPrivacyBuildDropsRetiredUpdateProxyConfiguration(t *testing.T) {
 	var s Settings
-	if err := json.Unmarshal([]byte(`{"theme":"dark","updateProxy":"http://user:retired-update-secret@127.0.0.1:8080","updateProxyCustom":"http://user:retired-custom-secret@127.0.0.1:8081"}`), &s); err != nil {
+	if err := json.Unmarshal([]byte(`{"theme":"dark","updateProxy":"http://user:retired-update-secret@127.0.0.1:8080","updateProxyCustom":"http://user:retired-custom-secret@127.0.0.1:8081","updateSource":"github"}`), &s); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(s); err != nil {
@@ -41,7 +41,7 @@ func TestPrivacyBuildDropsRetiredUpdateProxyConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, retired := range []string{"updateProxy", "retired-update-secret", "retired-custom-secret"} {
+	for _, retired := range []string{"updateProxy", "updateSource", "retired-update-secret", "retired-custom-secret"} {
 		if strings.Contains(string(b), retired) {
 			t.Errorf("retired updater configuration persisted: %s", retired)
 		}

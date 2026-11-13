@@ -87,6 +87,16 @@ func TestPrivacyBuildContainsNoRemoteUpdateSenders(t *testing.T) {
 	}
 }
 
+func TestPrivacyBuildContainsNoCoreFeedReaders(t *testing.T) {
+	for _, name := range []string{"internal/update/fallback.go", "internal/update/source.go", "internal/gui/assets/updatesource.js"} {
+		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
+			t.Errorf("retired core update source restored: %s", name)
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestPrivacyBuildContainsNoPluginReporting(t *testing.T) {
 	for _, name := range []string{
 		"internal/gui/plugins_counts.go",
