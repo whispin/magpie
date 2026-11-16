@@ -39,16 +39,26 @@ func TestStableNotesAreAll(t *testing.T) {
 	if MostNotes() != StableMaxNotes {
 		t.Fatalf("MostNotes on stable: %d", MostNotes())
 	}
+	// Daily's update is a day of releases, read as one list too
+	stableFor(t, settings.UpdateDaily)
+	if got := Between(notes, "0.1.1000", "0.1.1120"); len(got) != 120 || MostNotes() != StableMaxNotes {
+		t.Fatalf("daily: %d notes, MostNotes %d", len(got), MostNotes())
+	}
 }
 
-// Settings take "stable" or nothing; anything else is refused, and the
+// Settings take "stable", "daily" or nothing; anything else is refused, and the
 // value is kept as saved.
 func TestUpdateChannelSaved(t *testing.T) {
 	stableFor(t, settings.UpdateStable)
 	if got := settings.Load().UpdateChannel; got != "stable" || !Stable() {
 		t.Fatalf("saved stable, read %q", got)
 	}
-	for _, bad := range []string{"Stable", "beta", "every", " stable"} {
+	stableFor(t, settings.UpdateDaily)
+	if got := settings.Load().UpdateChannel; got != "daily" || Stable() || Channel() != "daily" {
+		t.Fatalf("saved daily, read %q", got)
+	}
+	stableFor(t, settings.UpdateStable)
+	for _, bad := range []string{"Stable", "beta", "every", " stable", "Daily", "weekly"} {
 		s := settings.Load()
 		s.UpdateChannel = bad
 		if err := settings.Save(s); err == nil {

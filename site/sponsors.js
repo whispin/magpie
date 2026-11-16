@@ -20,4 +20,5 @@ export const SPONSORS = [
   { id: "fastai", home: "https://www.fastaitoken.com/register" },
   { id: "soleapi", home: "https://soleapi.com/" },
   { id: "aigocode", home: "https://www.aigocode.net/", readme: "https://www.aigocode.net/" },
+  { id: "modelgo", readme: "https://modelgo.ai/" },
 ];

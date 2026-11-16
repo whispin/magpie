@@ -69,17 +69,25 @@ func hide(p string) {
 }
 
 // installKey holds InstallLocation, the folder the user chose to install
-// magpie in (Settle). Uninstall removes it.
-const installKey = `Software\magpie`
+// magpie in (Settle). Uninstall removes it. A var so the test writes a
+// key of its own.
+var installKey = `Software\magpie`
+
+// declinedValue names a legacy install record removed during uninstall only.
+const declinedValue = "NotInstalled"
 
 // ForgetInstallDir takes out the record of the folder magpie was
-// installed in, and its key once nothing else is in it.
+// installed in, and of a copy kept uninstalled, and its key once nothing
+// else is in it.
 func ForgetInstallDir() error {
 	k, err := registry.OpenKey(registry.CURRENT_USER, installKey, registry.SET_VALUE|registry.QUERY_VALUE)
 	if err != nil {
 		return nil
 	}
 	err = k.DeleteValue("InstallLocation")
+	if derr := k.DeleteValue(declinedValue); derr != nil && derr != registry.ErrNotExist && (err == nil || err == registry.ErrNotExist) {
+		err = derr
+	}
 	n, _ := k.Stat()
 	k.Close()
 	if err != nil && err != registry.ErrNotExist {

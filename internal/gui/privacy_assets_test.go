@@ -36,3 +36,13 @@ func TestPrivacyEmbeddedAssetsContainNoTelemetrySender(t *testing.T) {
 		t.Fatal("no embedded executable assets inspected")
 	}
 }
+
+func TestPrivacyPastedProviderDoesNotFetchIcons(t *testing.T) {
+	b, err := assets.ReadFile("assets/pasteread.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "icons/favicon") {
+		t.Fatal("pasted provider setup fetches an external icon before confirmation")
+	}
+}

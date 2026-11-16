@@ -88,7 +88,7 @@ func TestPrivacyBuildContainsNoRemoteUpdateSenders(t *testing.T) {
 }
 
 func TestPrivacyBuildContainsNoCoreFeedReaders(t *testing.T) {
-	for _, name := range []string{"internal/update/fallback.go", "internal/update/source.go", "internal/gui/assets/updatesource.js"} {
+	for _, name := range []string{"internal/update/fallback.go", "internal/update/source.go", "internal/gui/assets/updatesource.js", "internal/gui/stable_install.go"} {
 		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
 			t.Errorf("retired core update source restored: %s", name)
 		} else if !os.IsNotExist(err) {
@@ -116,6 +116,16 @@ func TestPrivacyBuildContainsNoNotificationUpload(t *testing.T) {
 	for _, name := range []string{"internal/bark", "internal/gui/bark_daily.go", "internal/gui/bark_text.go", "internal/gui/assets/bark.js"} {
 		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
 			t.Errorf("automatic notification/statistics upload source restored: %s", name)
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPrivacyBuildContainsNoRemoteArchiveMaintenance(t *testing.T) {
+	for _, name := range []string{"internal/gateway/archive_bucket.go", "internal/davsync/archive.go"} {
+		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
+			t.Errorf("remote request archive source restored: %s", name)
 		} else if !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
