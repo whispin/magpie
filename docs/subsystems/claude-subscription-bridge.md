@@ -493,8 +493,9 @@ path and the padded one were each taken as `[Image #1]`, and the bare
 path with no marks stayed words, as the reporter saw; the helper itself
 on that claude.exe, padded and bracketed, put the image in the
 transcript. Windows 10 itself is not tried; the padded path doesn't
-need the marks. Long pasted text there still loses blocks (#5205),
-which this doesn't change. If the interactive mode still doesn't take the image, the
+need the marks. Long pasted text there lost blocks (#5205); the ConPTY
+below keeps them, and the whole-message check catches what is still cut.
+If the interactive mode still doesn't take the image, the
 turn goes to `-p` as below, which the plan counts at about twice the
 interactive mode's and which starts without the interactive run's
 cache; the Routing chip's reason says so. Then the helper answers such a
@@ -512,6 +513,40 @@ run (Off meanwhile, the client gone) the failure is a 400, not a 502
 `claude_tui_unpasted_test.go` holds each case, and
 `TestShimPaddedImageTakenWithoutMarks` the padded paste on a console that
 drops the marks.
+
+On Windows 10 the helper doesn't use Windows' own ConPTY when it can
+avoid it (#5205; `console` in `child_windows.go`). In order: a `conpty`
+folder beside magpie.exe holding `conpty.dll` and `OpenConsole.exe`, the
+user's own; then, below build 22000 (`win11`), the pair a release carries
+(`internal/conptypair`): Microsoft.Windows.Console.ConPTY
+1.25.260930003 from nuget.org (MIT, both files signed by Microsoft), the
+version 3leg0ocat ran whole on 19044. The release fetches it
+(`go run ./build/conpty`, `make conpty-pair` before `release-cli` and
+`release-windows`), checks the package against the SHA-512 nuget.org
+publishes and each file against its pinned SHA-256, and embeds the pair
+(`-tags conptypair`, about 1.2MB per Windows binary). At run time
+`conptypair.Ready` writes it to `%LocalAppData%\magpie\conpty\<version>\<arch>`
+(temp file and rename) and checks both files there against their pins
+before `conpty.dll` is loaded; a file that doesn't match is written again.
+Anything that fails leaves the system's ConPTY, as does Windows 11, whose
+own keeps the marks. A dev build has no pair (`conptypair.Bundled`).
+
+Whatever the console, the helper checks that a message reached Claude
+Code whole (`whole.go`, from 3leg0ocat's patch). It took one as sent once
+a row of it reached the transcript, whatever the row held, so a cut
+message's tail was answered as the message. Now, while a message just sent
+waits for its row, the rows' words (a user row's text, a queued message's)
+are compared with the words pasted, white space, Claude Code's
+`<pasted_content>` tags, `[Image #N]` marks and format characters aside,
+in place with no copy; the paths of images Claude Code says it took
+(`[Image: source: <path>]` meta rows) are left out, and the images are
+counted. What Claude Code answers meanwhile is held (`hold`) for up to
+`wholeWait`. A message that isn't whole ends the turn as `Unpastable`
+before any of its reply, so the bridge asks it again as `-p`, as an image
+not taken; on Windows 10's own ConPTY the error says a `conpty` folder
+fixes it (`cutHint`). `whole_test.go` holds the comparison and the hold,
+and `TestShimCutMessageIsUnpastable` a fake Claude Code that loses a long
+paste's 1024-byte blocks.
 
 The other exception is Claude Code's auto mode classifier when its own
 cache marks keep a long transcript (#5585, #5655; `keptByPrint`,
@@ -1568,6 +1603,21 @@ exact hashes. `TestClaudeImagesComingAndGoingInEarlierTurnsGoOnInTheRun`
 sends a 90-message conversation five turns, the images of its earlier
 turns taken out and sent back in turn, both with a line in their place
 and with nothing.
+
+`heardRuns` reads an assistant run's texts in a row as one part, their
+words with no whitespace, as `messageWords` does for the keys (#5705):
+the run keeps its reply as the one text it said, while the client sends
+it back as Anthropic's stream told it, a text block for each run of
+words between thinking blocks. Compared block by block, the first turn
+after such a reply whose client had taken out an earlier image was none
+the run had (Yqihotaru on X: omp keeps 5 images in a request to a
+provider it has no budget for, so each turn with a new image takes out
+the oldest; a turn after a reply with tool calls, or a turn without an
+image, matched). A user's texts stay apart, as the text an image left
+between them is what `lostFromRun` reads.
+`TestClaudeOmpImageBudgetGoesOnInItsRun` sends omp's clamped history
+eight turns, with the reply in one block and split by thinking, and an
+image with words, alone, before words, and two at once.
 
 A client that drops the images' message without adding text to a result
 goes on only when that message held images alone, no text. A tool result of an image alone (pi-ai's "(see attached image)")
