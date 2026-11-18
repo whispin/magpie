@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/netproxy/sshtest"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -107,32 +108,32 @@ func TestSavedProxiesAPI(t *testing.T) {
 	}
 }
 
-// The check goes through the proxy named, with its login, and says whether
-// it was reached and how long it took; an unsaved one is checked as typed.
-func TestSavedProxyTest(t *testing.T) {
+// An SSH server is saved from its host, user and password: the save logs
+// in first, so a refused login is said there and nothing is kept, and a
+// kept one shows the host key it trusts without exposing the password.
+func TestSavedSSHProxyAPI(t *testing.T) {
 	call, state := proxiesRig(t)
-	client, proxyURL, asked := proxyCheckRig(t)
-	old := proxyTestClient
-	proxyTestClient = client
-	t.Cleanup(func() { proxyTestClient = old })
-	_, body := call("/api/proxies/test", `{"url":"`+proxyURL+`"}`)
-	var out proxyTestJSON
-	if err := json.Unmarshal([]byte(body), &out); err != nil || !out.OK || out.IP != "203.0.113.9" || *asked != 1 {
-		t.Fatalf("typed: %s (%v), asked %d", body, err, *asked)
+	srv := sshtest.Start(t, sshtest.Options{User: "root", Pass: "s3cret"})
+
+	code, body := call("/api/proxies/save", `{"name":"VPS","url":"`+srv.URL+`","user":"root","pass":"wrong","key":""}`)
+	var refused map[string]string
+	json.Unmarshal([]byte(body), &refused)
+	if code != 400 || refused["code"] != "proxy_why" || !strings.Contains(refused["why"], "turned the login away") || refused["addr"] != srv.Addr {
+		t.Fatalf("a refused login: %d %s", code, body)
 	}
-	call("/api/proxies/save", `{"name":"Up","url":"`+proxyURL+`"}`)
-	call("/api/proxies/save", `{"name":"Down","url":"http://127.0.0.1:1"}`)
-	for _, p := range state().SavedProxies {
-		_, body := call("/api/proxies/test", `{"id":"`+p.ID+`"}`)
-		var out proxyTestJSON
-		json.Unmarshal([]byte(body), &out)
-		if (p.Name == "Up") != out.OK {
-			t.Fatalf("%s: %s", p.Name, body)
-		}
+	if len(state().SavedProxies) != 0 {
+		t.Fatal("a proxy whose login was refused was kept")
 	}
-	for _, p := range state().SavedProxies {
-		if p.Check == nil || (p.Name == "Up") != p.Check.OK {
-			t.Fatalf("the last check of %s isn't kept: %+v", p.Name, p.Check)
-		}
+
+	code, body = call("/api/proxies/save", `{"name":"VPS","url":"`+srv.URL+`","user":"root","pass":"s3cret","key":""}`)
+	if code != 200 || strings.Contains(body, "s3cret") {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	ps := state().SavedProxies
+	if len(ps) != 1 || !strings.HasPrefix(ps[0].HostKey, "SHA256:") || !ps[0].HasPass {
+		t.Fatalf("state: %+v", ps)
+	}
+	if got := srv.Targets(); len(got) != 0 {
+		t.Fatalf("saving the SSH proxy forwarded to %v", got)
 	}
 }
