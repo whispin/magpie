@@ -1,7 +1,7 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
 // Named proxies (@tsingchao on X): Settings > Network keeps a list of them,
-// and the global proxy picks one as "@id" in a Saved mode. Saving one
-// must not run a diagnostic that publishes the network's exit address.
+// each with a Test that says its latency and the exit's region (IcyLiqu1d
+// on X), and the global proxy picks one as "@id" in a Saved mode.
 // A saved proxy in use can't be deleted; a password is typed, never shown.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -32,7 +32,7 @@ function server(lang, posts) {
       if (req.method() === "POST") { const body = req.postDataJSON(); posts.push(body); cur = { ...cur, ...body, proxies: cur.proxies }; }
       return json(cur);
     }
-    if (["/api/proxies/test", "/api/proxy/check"].includes(url.pathname)) { posts.push({ diagnostic: url.pathname }); return json({}); }
+    if (url.pathname === "/api/proxies/test") { posts.push({ test: req.postDataJSON().id }); return json({ ok: true, ms: 42, ip: "203.0.113.9", loc: "JP", at: 1 }); }
     if (url.pathname === "/api/proxies/save") {
       const b = req.postDataJSON();
       posts.push({ save: b });
@@ -61,7 +61,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   for (const lang of Object.keys(labels)) {
     const l = labels[lang];
     for (const width of [1100, 420]) {
-      test(`${engine} ${lang} ${width}px: saved proxies can be chosen without external diagnostics`, async (t) => {
+      test(`${engine} ${lang} ${width}px: saved proxies are listed, tested and chosen`, async (t) => {
         const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
         t.after(() => browser.close());
         const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
@@ -82,8 +82,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await rows.nth(0).getByRole("button", { name: l.del, exact: true }).isDisabled(), true);
         assert.equal(await rows.nth(1).getByRole("button", { name: l.del, exact: true }).isDisabled(), false);
 
-        assert.equal(await rows.getByRole("button", { name: l.test, exact: true }).count(), 0);
-        assert.equal(await page.locator("#proxySegs").getByRole("button", { name: l.test, exact: true }).count(), 0);
+        // Test shows the answer
+        await rows.nth(1).getByRole("button", { name: l.test, exact: true }).click();
+        await rows.nth(1).getByText(l.ok).waitFor();
+        // the exit's address is there for whoever checks it, not in the line
+        assert.match(await rows.nth(1).locator(".sub").getAttribute("title"), /203\.0\.113\.9$/);
+        assert.equal(posts.filter((p) => p.test).length, 1, "a test only when Test is clicked");
 
         // adding: a blank password isn't sent as one
         await list.getByRole("button", { name: l.add, exact: true }).click();
@@ -95,6 +99,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const save = posts.find((p) => p.save).save;
         assert.deepEqual([save.name, save.url, save.pass], ["Lab", "http://lab:3128", "s3cret"]);
         assert.equal(await page.evaluate(() => document.body.textContent.includes("s3cret")), false, "the password is never shown");
+        assert.equal(posts.filter((p) => p.test).length, 1, "saving a proxy doesn't test it");
 
         // the global proxy picks one as @id
         const global = page.locator("#proxySegs");
@@ -103,7 +108,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await response;
         assert.equal(posts.filter((p) => "proxy" in p).at(-1).proxy, "@px1");
         await global.locator("button.proxy-saved").getByText("Office", { exact: true }).waitFor();
-        assert.deepEqual(posts.filter((p) => p.diagnostic), []);
 
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         assert(over <= 0, `the page scrolls sideways by ${over}px`);

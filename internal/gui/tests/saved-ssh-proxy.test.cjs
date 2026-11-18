@@ -2,7 +2,7 @@
 // An SSH server as a saved proxy (@laiuuui on X: a VPS gives only SSH, an
 // IP, port, user and password). Add proxy › SSH takes its host, user and
 // password; a refused login says why in the reader's language and keeps
-// what was typed; saving does not run a third-party diagnostic. The private key and the
+// what was typed; a kept one is tested at once. The private key and the
 // trusted host key wait under a closed Advanced.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -28,7 +28,11 @@ function server(lang, posts) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" }, fx: cur.fx });
     if (url.pathname === "/api/settings") return json(cur);
-    if (url.pathname === "/api/proxies/test") { posts.push({ diagnostic: true }); return json({}); }
+    if (url.pathname === "/api/proxies/test") {
+      const b = req.postDataJSON();
+      posts.push({ test: b.id });
+      return json({ ok: true, ms: 42, ip: "203.0.113.5", loc: "JP", at: 1 });
+    }
     if (url.pathname === "/api/proxies/save") {
       const b = req.postDataJSON();
       posts.push({ save: b });
@@ -49,11 +53,11 @@ function server(lang, posts) {
 }
 
 const labels = {
-  en: { add: "Add proxy", name: "Name", save: "Save", edit: "Edit", host: "SSH server", user: "User", pass: "Password", refused: "turned the login away", ok: "Reachable, 42 ms", adv: "Advanced", key: "Private key", trust: "Trust a new key", trusted: "The key the server shows next is trusted" },
-  zh: { add: "添加代理", name: "名称", save: "保存", edit: "编辑", host: "SSH 服务器", user: "用户", pass: "密码", refused: "拒绝登录", ok: "可连接，42 毫秒", adv: "高级", key: "私钥", trust: "信任新密钥", trusted: "将信任服务器下次出示的密钥" },
-  "zh-TW": { add: "新增代理", name: "名稱", save: "儲存", edit: "編輯", host: "SSH 伺服器", user: "使用者", pass: "密碼", refused: "拒絕登入", ok: "可連線，42 毫秒", adv: "進階", key: "私鑰", trust: "信任新金鑰", trusted: "將信任伺服器下次出示的金鑰" },
-  ja: { add: "プロキシを追加", name: "名前", save: "保存", edit: "編集", host: "SSH サーバー", user: "ユーザー", pass: "パスワード", refused: "ログインを拒否しました", ok: "接続できます、42 ms", adv: "詳細設定", key: "秘密鍵", trust: "新しい鍵を信頼", trusted: "サーバーが次に示す鍵を信頼します" },
-  de: { add: "Proxy hinzufügen", name: "Name", save: "Speichern", edit: "Bearbeiten", host: "SSH-Server", user: "Benutzer", pass: "Passwort", refused: "hat die Anmeldung abgelehnt", ok: "Erreichbar, 42 ms", adv: "Erweitert", key: "Privater Schlüssel", trust: "Neuem Schlüssel vertrauen", trusted: "Der Schlüssel, den der Server als Nächstes zeigt, wird vertraut" },
+  en: { add: "Add proxy", name: "Name", save: "Save", edit: "Edit", test: "Test", host: "SSH server", user: "User", pass: "Password", refused: "turned the login away", ok: "Reachable, 42 ms", adv: "Advanced", key: "Private key", trust: "Trust a new key", trusted: "The key the server shows next is trusted" },
+  zh: { add: "添加代理", name: "名称", save: "保存", edit: "编辑", test: "测试", host: "SSH 服务器", user: "用户", pass: "密码", refused: "拒绝登录", ok: "可连接，42 毫秒", adv: "高级", key: "私钥", trust: "信任新密钥", trusted: "将信任服务器下次出示的密钥" },
+  "zh-TW": { add: "新增代理", name: "名稱", save: "儲存", edit: "編輯", test: "測試", host: "SSH 伺服器", user: "使用者", pass: "密碼", refused: "拒絕登入", ok: "可連線，42 毫秒", adv: "進階", key: "私鑰", trust: "信任新金鑰", trusted: "將信任伺服器下次出示的金鑰" },
+  ja: { add: "プロキシを追加", name: "名前", save: "保存", edit: "編集", test: "テスト", host: "SSH サーバー", user: "ユーザー", pass: "パスワード", refused: "ログインを拒否しました", ok: "接続できます、42 ms", adv: "詳細設定", key: "秘密鍵", trust: "新しい鍵を信頼", trusted: "サーバーが次に示す鍵を信頼します" },
+  de: { add: "Proxy hinzufügen", name: "Name", save: "Speichern", edit: "Bearbeiten", test: "Testen", host: "SSH-Server", user: "Benutzer", pass: "Passwort", refused: "hat die Anmeldung abgelehnt", ok: "Erreichbar, 42 ms", adv: "Erweitert", key: "Privater Schlüssel", trust: "Neuem Schlüssel vertrauen", trusted: "Der Schlüssel, den der Server als Nächstes zeigt, wird vertraut" },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -97,9 +101,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await list.getByRole("button", { name: l.save, exact: true }).click();
         const row = list.locator(".saved-proxy").filter({ hasText: "VPS" });
         await row.getByText("SSH root@203.0.113.5:22", { exact: false }).waitFor();
+        // saving doesn't probe a third-party service; Test still does, on a click
+        assert.equal(posts.filter((p) => p.test).length, 0);
+        await row.getByRole("button", { name: l.test, exact: true }).click();
+        await row.getByText(l.ok, { exact: false }).waitFor();
         const saves = posts.filter((p) => p.save).map((p) => p.save);
         assert.deepEqual([saves.at(-1).url, saves.at(-1).user, saves.at(-1).pass], ["ssh://203.0.113.5:22", "root", "s3cret"]);
-        assert.deepEqual(posts.filter((p) => p.diagnostic), []);
+        assert.equal(posts.filter((p) => p.test).at(-1).test, "px3");
         assert.equal(await page.evaluate(() => document.body.textContent.includes("s3cret")), false, "the password is never shown");
 
         // the trusted host key, and trusting a new one
