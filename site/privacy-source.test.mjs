@@ -39,3 +39,7 @@ test("privacy: plugin inventory and likes have no collector or storage binding",
   const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   assert.doesNotMatch(config, /d1_databases|"PLUGINS"/);
 });
+test("privacy: library market does not request aggregated usage counts", () => {
+  const market = readFileSync(new URL("../internal/gui/assets/plugins/library/client.js", import.meta.url), "utf8");
+  assert.equal(market.includes("plugins/counts"), false, "market does not request aggregated usage counts");
+});
