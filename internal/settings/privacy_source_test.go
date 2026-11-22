@@ -50,7 +50,7 @@ func TestPrivacyBuildContainsNoPartnerCollectionOrIconRelay(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			for _, forbidden := range []string{"CountPartner(", "PartnerCounts(", "iconproxy.URL(", "internal/iconproxy", "https://usemagpie.ai/api/icon"} {
+			for _, forbidden := range []string{"CountPartner(", "countPluginPartner(", "PartnerCounts(", `"POST /api/partner"`, `"POST /api/page"`, "iconproxy.URL(", "internal/iconproxy", "https://usemagpie.ai/api/icon"} {
 				if strings.Contains(string(source), forbidden) {
 					t.Errorf("privacy-sensitive path %q remains in %s", forbidden, path)
 				}
@@ -59,6 +59,20 @@ func TestPrivacyBuildContainsNoPartnerCollectionOrIconRelay(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestPrivacyBuildContainsNoPartnerReportingInGUI(t *testing.T) {
+	for _, name := range []string{"internal/gui/assets/app.js", "internal/gui/assets/pluginpartners.js", "internal/gui/assets/plugins.js"} {
+		source, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{"countPartner(", "pmCounts", "plugincounts.js", "api(\"partner\"", "api(\"page\""} {
+			if strings.Contains(string(source), forbidden) {
+				t.Errorf("partner reporting path %q remains in %s", forbidden, name)
+			}
 		}
 	}
 }
