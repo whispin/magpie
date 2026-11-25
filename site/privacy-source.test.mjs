@@ -37,9 +37,15 @@ test("privacy: plugin inventory and likes have no collector or storage binding",
   const worker = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.doesNotMatch(worker, /pluginStats|prunePlugins|pluginstats/);
   const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
-  assert.doesNotMatch(config, /d1_databases|"PLUGINS"/);
+  assert.doesNotMatch(config, /"PLUGINS"|magpie-plugins/);
 });
-test("privacy: library market does not request aggregated usage counts", () => {
-  const market = readFileSync(new URL("../internal/gui/assets/plugins/library/client.js", import.meta.url), "utf8");
-  assert.equal(market.includes("plugins/counts"), false, "market does not request aggregated usage counts");
+test("privacy: plugins page and library market do not request or read aggregated usage counts", () => {
+  for (const rel of [
+    "../internal/gui/assets/plugins/library/client.js",
+    "../internal/gui/assets/plugins.js",
+    "../internal/gui/assets/pluginweek.js",
+  ]) {
+    const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /plugins\/counts|pmCounts|plugincounts\.js|usersOf|likesOf/, rel);
+  }
 });

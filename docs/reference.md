@@ -79,8 +79,11 @@ line; agents connected to magpie lose it when it quits.
   "Only models I pick" switch turns the list around: the models ticked
   when it is switched on stay, and a model added later, of any provider,
   stays out of that agent's picker and its config until it is ticked
-  (`magpie visible <agent> --only-picked`, back with `--show-new`). A
-  model asked for by name still works either way.
+  (`magpie visible <agent> --only-picked`, back with `--show-new`). With
+  "Add models I pick in a provider" on beside it, a model ticked in a
+  provider's editor, as the provider is added or later, is ticked there too
+  (`magpie visible <agent> --provider-picks`); other new models still wait.
+  A model asked for by name still works either way.
 - **Profiles.** Snapshot every agent's settings under a name and switch all of
   them back in one move. The profile in use, the one applying would change
   nothing, is ticked, the tray panel's Profiles button shows its name, and
@@ -141,7 +144,7 @@ line; agents connected to magpie lose it when it quits.
 | OpenClaw     | `openclaw.json` in `~/.openclaw` (`$OPENCLAW_CONFIG_PATH`, `$OPENCLAW_STATE_DIR`, `~/.openclaw-<profile>` for `$OPENCLAW_PROFILE`, `~` as `$OPENCLAW_HOME`) | model (a `magpie` provider in `models.providers`, `openai-completions`, with magpie's models in it; `agents.defaults.model`'s primary set to it, what was there put back on Disconnect; `magpie/*` added to a `modelPolicy.allow` that would refuse it; the user's own keys in the provider and its models kept; a chat already on a model keeps it until `/model default`) |
 | jcode        | `config.toml` in `$JCODE_HOME`, else `~/.jcode` | model (a `[providers.magpie]` profile, `openai-compatible`, with magpie's models in it; `[provider] default_provider`/`default_model` set to it, what was there put back on Disconnect; the user's own keys in the profile, such as `headers` and a model's `reasoning_effort`, kept; restart open jcode sessions after connecting) |
 | Dim (alpha, `dima`) | Dim's built-in **Magpie** provider, through Dim's own daemon (`$DIMCODE_HOME`, else `~/.dimcode-alpha`), and magpie's own `dim.json` beside its settings | model (Dim's Magpie provider gets the gateway's `/v1` and magpie's key, is turned on and made Dim's model, so a plain `dima` runs on magpie; no other provider is touched, and a key or address you set on the Magpie entry yourself is kept. Picking Dim's own again turns the entry off and puts back the model Dim was on. When Dim's daemon can't be reached, a `dima` function in your shell profiles starts it with `DIM_BASE_URL`, `DIM_API_KEY`, `DIM_MODEL` and the token limits for that run instead) |
-| Mistral Vibe | `config.toml` in `$VIBE_HOME`, else `~/.vibe` | model (a `[[providers]]` entry named magpie with the gateway's `/v1` and the key as an `Authorization` header in `extra_headers`, since Vibe reads keys only from the environment; one `[[models]]` entry per model, aliased `magpie/<provider>/<model>`; `active_model` set to the alias, what was there put back on Disconnect; a `thinking` level the user set on a model kept; restart open vibe sessions after connecting) |
+| Mistral Vibe | `config.toml` in `$VIBE_HOME`, else `~/.vibe` | model (a `[[providers]]` entry named magpie with the gateway's `/v1` and the key as an `Authorization` header in `extra_headers`, since Vibe reads keys only from the environment; one `[[models]]` entry per model, aliased `magpie/<provider>/<model>`; `active_model` set to the alias, what was there put back on Disconnect; a `thinking` level the user set on a model kept; restart open vibe sessions after connecting). Vibe Desktop (bundle `ai.mistral.lechat.desktop`; `le-chat-desktop\Vibe.exe` on Windows) runs the same app server on the same file, lists the agent with no CLI installed, and reads the file when a chat starts |
 | MiniMax Code (mcode) | `~/.minimax/config.yaml` (`$MINIMAX_DATA_DIR`, or the folder the desktop app moved it to) | model (a `magpie` custom provider; magpie's models in its /model) |
 | Droid (Factory) | `~/.factory/settings.json` (`$FACTORY_HOME_OVERRIDE`) | model (magpie's models as BYOK `customModels`, in Droid's /model) |
 | Cline (CLI)  | `~/.cline/data/settings/providers.json` (`$CLINE_DIR`) | model, effort (magpie takes its openai-compatible provider) |
@@ -1677,7 +1680,7 @@ it is a single `*.agent.js` file:
 ```js
 export const agent = {
   id: "aider", name: "Aider", bin: "aider",
-  config: "~/.aider.conf.yml",   // json, yaml or env
+  config: "~/.aider.conf.yml",   // json, yaml, toml or env
   model: "model",                // the key of the model
   prefix: "openai/",             // written before magpie's model id
   ua: ["aider", "litellm"],
@@ -3547,6 +3550,27 @@ downloaded, and downloads that one before it restarts, so you land on the
 newest (unless downloads wait for a click). Every release is on
 [yetone/magpie-releases](https://github.com/yetone/magpie-releases/releases).
 
+
+### Plugin links
+
+A plugin's author, or a page that lists plugins, can link to one:
+
+```
+magpie://plugin?name=opencode-acme-auth
+magpie://plugin?name=%40magpie-community%2Fopencode-zed-auth
+```
+
+Opening one brings up magpie's Plugins on the package's sheet: its README,
+publisher, license and *Install*. Nothing is installed until you press
+*Install*. A package magpie's list doesn't have says that nobody at magpie
+has reviewed it. Only an npm package's name is taken (no version, path,
+git repository or URL), and a link that comes within two seconds of the
+last is dropped. `magpie import <link>` prints the package and the
+`magpie plugin add` command for it, and installs nothing.
+
+A plugin's own page asks the same with `magpie.openPlugin(name)`
+([Pages in the window](https://usemagpie.ai/docs/plugins#pages)).
+
 ### Signed releases
 
 usemagpie.ai's feed only carries a release; it is not what magpie trusts. From
@@ -3829,10 +3853,11 @@ On Linux `host.docker.internal` is there only for a container given
 For the browser UI run the image with `magpie web --addr 0.0.0.0:3430 --no-open`
 in place of the default `serve`, and open
 `http://localhost:3430/?k=<key from docker logs magpie>` (set `MAGPIE_WEB_KEY`
-to keep one key across restarts; a browser then stays signed in for 400
-days, and `MAGPIE_NAME` to title its tab `<name> · magpie`, telling several
-deployments apart; a name set in Settings → Network and sharing → Advanced →
-Name comes first). A browser keeps cookies per host, not per port, so another service on
+to keep one key across restarts, and a browser stays signed in for 400 days;
+without it a browser stays signed in, closed and opened again too, until
+magpie starts again with a new key. Set `MAGPIE_NAME` to title its tab
+`<name> · magpie`, telling several deployments apart; a name set in Settings
+→ Network and sharing → Advanced → Name comes first). A browser keeps cookies per host, not per port, so another service on
 the same address can take the sign-in away: by clearing its site data, or by
 filling the host's cookie limit (the sign-in is the last Chrome drops). A page
 opened without it, such as a bookmark, says why it was turned away and takes

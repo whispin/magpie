@@ -64,12 +64,18 @@ func TestPrivacyBuildContainsNoPartnerCollectionOrIconRelay(t *testing.T) {
 }
 
 func TestPrivacyBuildContainsNoPartnerReportingInGUI(t *testing.T) {
-	for _, name := range []string{"internal/gui/assets/app.js", "internal/gui/assets/pluginpartners.js", "internal/gui/assets/plugins.js"} {
+	for _, name := range []string{
+		"internal/gui/assets/app.js",
+		"internal/gui/assets/pluginpartners.js",
+		"internal/gui/assets/plugins.js",
+		"internal/gui/assets/pluginweek.js",
+		"internal/gui/assets/plugins/library/client.js",
+	} {
 		source, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, forbidden := range []string{"countPartner(", "pmCounts", "plugincounts.js", "api(\"partner\"", "api(\"page\""} {
+		for _, forbidden := range []string{"countPartner(", "pmCounts", "plugincounts.js", "plugins/counts", "usersOf", "likesOf", "api(\"partner\"", "api(\"page\""} {
 			if strings.Contains(string(source), forbidden) {
 				t.Errorf("partner reporting path %q remains in %s", forbidden, name)
 			}
@@ -116,6 +122,7 @@ func TestPrivacyBuildContainsNoPluginReporting(t *testing.T) {
 		"internal/gui/plugins_counts.go",
 		"internal/gui/assets/plugincounts.js",
 		"internal/plugin/public.go",
+		"internal/library/market_public.go",
 		"site/pluginstats.js",
 	} {
 		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
