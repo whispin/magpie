@@ -119,6 +119,8 @@ type updater struct {
 	// for followReplaced to restart into.
 	installed bool
 	followed  bool
+	// installRequests lets every window see a click still handled elsewhere.
+	installRequests int
 }
 
 type updateJSON struct {
@@ -192,6 +194,8 @@ type updateJSON struct {
 	// Using, a restart by itself waits for the user to stop using a
 	// window (inUseAt)
 	Using bool `json:"using,omitempty"`
+	// Updating is a click still handled or downloading, shared by all windows.
+	Updating bool `json:"updating,omitempty"`
 }
 
 var updates = &updater{}
@@ -210,6 +214,8 @@ func (u *updater) start() {
 	gateway.SetRestarter(u.restartBeside) // loopback restart after a local replacement
 	if u.bundle != "" {
 		go update.ForgetOldStaging(u.bundle) // #3965
+		// the app the last update replaced, once nothing runs from it
+		go update.KeepRetiredClear(backendCtx, u.bundle)
 	}
 	go func() {
 		time.Sleep(5 * time.Second) // let the app settle first
@@ -821,7 +827,8 @@ func (u *updater) jsonIn(lang string) updateJSON {
 			go u.relang(u.latest.Version, lang)
 		}
 	}
-	j := updateJSON{State: u.state, Current: Version, Run: runStarted, Error: u.err, Retry: u.retry}
+	j := updateJSON{State: u.state, Current: Version, Run: runStarted, Error: u.err, Retry: u.retry,
+		Updating: u.installRequests > 0 || u.fetch && (u.state == "checking" || u.state == "downloading")}
 	if u.channel != "" && u.latest != nil {
 		j.Channel = u.channel
 		if u.state == "latest" {
@@ -1032,6 +1039,15 @@ func updateRoutes(mux *http.ServeMux, w Windows) {
 			writeJSON(rw, updates.json())
 			return
 		}
+		u := updates
+		u.mu.Lock()
+		u.installRequests++
+		u.mu.Unlock()
+		defer func() {
+			u.mu.Lock()
+			u.installRequests--
+			u.mu.Unlock()
+		}()
 		restart := func() bool {
 			if restartFrom(w, in.View) {
 				go leave(w.Quit)
@@ -1177,18 +1193,24 @@ func restartInto(web, window bool, view string, bySelf bool) bool {
 		return false
 	}
 	if err != nil {
-		// the new version is in place but nothing started it: quitting now
-		// would leave no magpie running at all (ShipInSand on X: it "often
-		// disappears by itself"). This one runs on and says so.
 		log.Println("update:", err)
-		os.Remove(filepath.Join(settings.Dir(), updatedInAppFile))
-		unmarkQuietRestart()
-		updates.mu.Lock()
-		updates.err = "the new version is installed but couldn't be started (" + err.Error() + "): quit magpie and open it again"
-		updates.mu.Unlock()
+		notRestarted(err)
 		return false
 	}
+	restartArranged.Store(true)
 	return true
+}
+
+// notRestarted is a restart whose new version is in place but nothing
+// started it: quitting now would leave no magpie running at all
+// (ShipInSand on X: it "often disappears by itself"). This one runs on and
+// says so.
+func notRestarted(err error) {
+	os.Remove(filepath.Join(settings.Dir(), updatedInAppFile))
+	unmarkQuietRestart()
+	updates.mu.Lock()
+	updates.err = "the new version is installed but couldn't be started (" + err.Error() + "): quit magpie and open it again"
+	updates.mu.Unlock()
 }
 
 // mainShown says whether the app's window is up, for a restart asked for

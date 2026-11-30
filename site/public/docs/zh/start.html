@@ -209,6 +209,7 @@
       <tr><td>Claude Code</td><td><code>~/.claude/settings.json</code>：<code>env</code> 里的 <code>ANTHROPIC_BASE_URL</code>、<code>ANTHROPIC_AUTH_TOKEN</code> 和模型变量</td></tr>
       <tr><td>Codex</td><td><code>~/.codex/config.toml</code>：一个 <code>[model_providers.magpie]</code> 表和模型，模型列表写在 <code>magpie-models.json</code>。你的 ChatGPT 登录不受影响</td></tr>
       <tr><td>OpenCode、MiMo Code、DevEco Code、Pi、Crush</td><td>一个 <code>magpie</code> 供应商条目，以及 <code>magpie/provider/model</code></td></tr>
+      <tr><td>Bub</td><td><code>~/.bub/config.yml</code>：一个 <code>magpie</code> 供应商，<code>model</code> 设为 <code>magpie:供应商/模型</code></td></tr>
       <tr><td>Open Code Review</td><td><code>~/.opencodereview/config.json</code>：一个 <code>magpie</code> 自定义供应商，设为 <code>ocr</code> 使用的那个</td></tr>
       <tr><td>Kigi</td><td><code>~/.kigi/config.toml</code>：每个模型一个 <code>[model."magpie/…"]</code> 表，选中的设为默认</td></tr>
       <tr><td>AtomCode</td><td><code>~/.atomcode/config.toml</code>：一个 <code>magpie</code> 供应商账号，以及目录中每个模型各自的条目</td></tr>
@@ -241,12 +242,14 @@
       <tr><td>智能 <code>smart</code></td><td>默认。把成员的账号和 Key 放在一起排（组里的路由组算一个，见下文）：还有余量的订阅里，额度最先重置的排第一。看周额度的重置时间；只有 5 小时额度、没有周额度的账号（如 Claude Enterprise）看它的 5 小时重置，所以排在所有更晚重置的周额度前面。没有重置时间的积分（WorkBuddy 的积分包，各自到期）按剩余积分最早过期的时间算，所以积分最先过期的 WorkBuddy 账号排第一；同时重置的账号（免费账号都在月底）再看剩余积分哪个先过期。失败后在休息的排最后。</td></tr>
       <tr><td>按顺序 <code>order</code></td><td>先用第一个模型，它答不了再换下一个。</td></tr>
       <tr><td>用完再换 <code>drain</code></td><td>一个账号或 Key 用到额度用完，再换下一个，并一直用它：前面的额度恢复了也不会切回去。被限流或出错的只在休息期间跳过。</td></tr>
+      <tr><td>到期前逐个用完 <code>pace-drain</code></td><td>按“到期前用完”的方式选出剩余额度 ÷ 距作废小时数最高的账号，由它处理所有请求，直到用完或出错；再按同样的方式选下一个。选中的账号在用的过程中，即使排名被别的账号超过，或别的账号额度恢复了，也不会切走。</td></tr>
       <tr><td>轮流 <code>rotate</code></td><td>你每发一条消息，就交给下一个成员的账号或 Key；Agent 为这条消息做的工具调用留在同一个上。会话保持选「整个会话」时，改为整个会话固定在一个上。</td></tr>
       <tr><td>最少使用 <code>usage</code></td><td>剩余额度最多的账号或 Key 排第一。</td></tr>
       <tr><td>到期前用完 <code>pace</code></td><td>每周剩余额度除以距重置的小时数，最高的账号排第一——重置时损失最多的那个——少让成员的周额度到重置时作废；只有 5 小时额度、没有周额度的账号（如 Claude Enterprise）按 5 小时窗口的剩余额度除以距它重置的小时数算，所以几乎总排第一。账号里有比重置更早过期的积分时（如 WorkBuddy 签到得的积分），按最先过期的那部分除以距过期的小时数算，比周额度的更高就按它排。用到 90% 以上的等其他账号都答不了时才用。Key 按最近发给它的 token 数排。</td></tr>
       <tr><td>按权重 <code>weight</code></td><td>每个模型按群组编辑器里它旁边设的权重（1 到 1000，不设为 1）分得请求：权重 3 的模型每拿三个，权重 1 的拿一个，均匀穿插而不是成批。每个模型按它自己提供方的路由用自己的账号或 Key，群组里的群组算一个成员。失败后歇着的那个退出这一轮；一个失败时，下一个模型接上。</td></tr>
       <tr><td>速度优先 <code>fast</code></td><td>最近回答这个模型最快的成员、账号或 Key 先用：看首字时间和输出速度，越新的回答算得越重。相差不到一成的保持原来的顺序。一小时内没测过的每五个请求分到一个，慢过一次的渠道还会再试；失败后歇着的排最后。只测流式回复，重启后重新测。</td></tr>
       <tr><td>最便宜优先 <code>cheap</code></td><td>仅限路由组。此刻模型最便宜的成员先用，按 Usage 计费的方式算这个时段每百万输入、输出 token 的价格：你自己设的价格，否则用标价，再乘以提供方的价格倍率和分时倍率。DeepSeek 官方 API、Command Code 和 OpenCode Go 的 DeepSeek 模型在高峰时段（工作日 UTC 01:00–04:00 和 06:00–10:00）双倍计价，Ollama Cloud 的 DeepSeek V4.1 Flash 和 V4 Pro 则按它自己的高峰时段（工作日 UTC 12:00–18:00，其余时间半价），所以同一个 DeepSeek 模型挂在两个提供方上时，会交给这个时段更便宜的那个。价格相同的保持原来的顺序；不知道价格的排最后。</td></tr>
+      <tr><td>先免费，再最便宜 <code>free-cheap</code></td><td>仅限路由组。免费套餐的账号，或模型在那里不花钱的，先用，其中免费额度最先失效的最先。所有免费的都没有额度了，再用此刻模型最便宜的成员，价格按最便宜优先的方式算；价格相同的，额度最先重置或过期的先用。不知道价格的排在有价格的后面，用完了的排最后。</td></tr>
       <tr><td>小上下文优先 <code>fit</code></td><td>仅限路由组。每个请求交给能装下它、上下文窗口最小的成员，大窗口的留给长请求。窗口比请求短的成员不参与，和其他路由方式一样。窗口一样大的按智能的顺序，窗口未知的排最后。</td></tr>
     </table></div>
     <div class="table-wrap"><table>
@@ -369,7 +372,7 @@ magpie claude group/opus-anywhere    <span class="c"># 使用它</span></pre>
 
     <h3 id="data-folder"><a class="anchor" href="#data-folder">magpie 的文件能放到另一块磁盘上，重装系统也不丢吗？</a></h3>
     <p>安装版的 magpie 把设置、provider、用量和库放在 <code>~/.config/magpie</code>（Windows 上是 <code>C:\Users\&lt;你&gt;\.config\magpie</code>）。它每天自动备份一次，备份放在同一个文件夹的 <code>auto-backups</code> 里，所以重装系统时备份也会一起丢；<span class="ui">设置</span> → <span class="ui">同步与备份</span> 的 <span class="ui">备份文件夹</span> 下面会提示这一点。在那里点 <span class="ui">更改…</span>，选另一块磁盘上的文件夹（如 <code>D:\magpie-backups</code>）或网盘同步的文件夹。重装后装好 magpie，在同一处选回这个文件夹，再对最新的版本点 <span class="ui">恢复…</span>。备份里没有 API Key；打开 <span class="ui">备份登录信息</span> 会把订阅账号和插件登录也放进去，用口令加密。要连 Key 一起带走，在同一处设置同步到 WebDAV 文件夹、S3 存储桶或 GitHub 仓库，用口令加密。</p>
-    <p>想把 magpie 自己的文件放到那块磁盘（比如移动固态硬盘）上，就在同一处 <span class="ui">数据文件夹</span> 旁点 <span class="ui">移动…</span>，选那块盘上的一个文件夹。magpie 会重启，把文件和缓存移到其中名为 <code>magpie</code> 的文件夹里，并在原处留一个链接，其他都不用改。请保持那块盘连着：拔掉后 magpie 打不开，插回即可。点 <span class="ui">移回</span> 可移回本机。在终端里用 <code>magpie data move &lt;文件夹&gt;</code> 也一样。</p>
+    <p>想把 magpie 自己的文件放到那块磁盘（比如移动固态硬盘）上，就在同一处 <span class="ui">数据文件夹</span> 旁点 <span class="ui">移动…</span>，选那块盘上的一个文件夹。magpie 会重启，把文件和缓存移到其中名为 <code>magpie</code> 的文件夹里，并在原处留一个链接，其他都不用改。请保持那块盘连着：拔掉后 magpie 打不开，插回即可。点 <span class="ui">移回</span> 可移回本机。在终端里用 <code>magpie data move &lt;文件夹&gt;</code> 也一样。Windows 上，有程序从这个文件夹里运行时（比如 Agent 启动的 MCP 服务）文件夹移不走：magpie 会列出是哪些，先退出那些 Agent 再移。</p>
     <p>想把所有东西都放在那块磁盘上，就用便携模式：把 <code>magpie.exe</code> 放进那里的一个文件夹，旁边建一个名为 <code>data</code> 的空文件夹（<code>D:\magpie\magpie.exe</code> 和 <code>D:\magpie\data</code>）。这样 magpie 的一切，包括缓存和日志，都放在 <code>data</code> 里，不在你的用户文件夹里写任何自己的文件；<span class="ui">设置</span> → <span class="ui">关于</span> → <span class="ui">配置目录</span> 会显示便携模式。打开它，按上面的方法恢复一个备份。重装系统后，再打开 <code>D:\magpie\magpie.exe</code> 即可。各 Agent 自己的配置（<code>~/.claude</code>、<code>~/.codex</code>…）仍留在各自读取的位置。</p>
 
     <h3 id="log">magpie 的日志在哪里？</h3>

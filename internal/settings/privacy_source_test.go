@@ -152,3 +152,46 @@ func TestPrivacyBuildContainsNoRemoteArchiveMaintenance(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacyReleaseRunsOnlyOnMainPush(t *testing.T) {
+	path := filepath.Join("..", "..", ".github", "workflows", "release.yml")
+	workflow, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(workflow)
+	header, _, ok := strings.Cut(source, "jobs:")
+	if !ok {
+		t.Fatal("release workflow has no jobs")
+	}
+	if !strings.Contains(header, "push:") || !strings.Contains(header, "branches: [main]") || strings.Contains(header, "workflow_dispatch") {
+		t.Errorf("release runs outside pushes to main:\n%s", header)
+	}
+	if !strings.Contains(source, "if: github.event_name == 'push' \u0026\u0026 github.ref == 'refs/heads/main'") {
+		t.Error("release job is not guarded to pushes of main")
+	}
+}
+
+func TestPrivacyBuildContainsNoGroupShareReporting(t *testing.T) {
+	for _, name := range []string{
+		"internal/groupshare/groupshare.go",
+		"internal/gui/groups_share.go",
+	} {
+		source, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{"Report(", "Like(", "Liked(", "/api/groups/report", "/api/groups/like", "stats.InstallID"} {
+			if strings.Contains(string(source), forbidden) {
+				t.Errorf("shared-group reporting path %q remains in %s", forbidden, name)
+			}
+		}
+	}
+	chatpush, err := os.ReadFile(filepath.Join("..", "..", "internal", "chatpush", "chatpush.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(chatpush), "usemagpie.ai") {
+		t.Error("chatpush still references usemagpie.ai")
+	}
+}

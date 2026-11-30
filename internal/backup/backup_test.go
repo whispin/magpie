@@ -266,6 +266,49 @@ func TestGitHubTokenBackup(t *testing.T) {
 	}
 }
 
+// A Telegram bot's token and a Discord webhook are keys too (gandli on X): a
+// backup without keys leaves them (and the Telegram chat) out, and restoring
+// one keeps the credentials this machine has.
+func TestAlertChannelSecretsBackup(t *testing.T) {
+	home(t)
+	local := settings.Settings{Theme: "dark",
+		TelegramToken: "1:tg_local_token", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/dc_local_hook"}
+	if err := settings.Save(local); err != nil {
+		t.Fatal(err)
+	}
+	for _, keys := range []bool{false, true} {
+		b, err := Collect(keys, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := Seal(b, "pw")
+		got := string(mustOpen(t, data))
+		for _, secret := range []string{"tg_local_token", "dc_local_hook"} {
+			if strings.Contains(got, secret) != keys {
+				t.Fatalf("keys %v: %s is in the backup: %v", keys, secret, !keys)
+			}
+		}
+		if strings.Contains(got, `"telegramChat":"12345"`) != keys {
+			t.Errorf("keys %v: the Telegram chat went apart from its token", keys)
+		}
+	}
+	for _, keys := range []bool{false, true} {
+		incoming := settings.Settings{Theme: "light"}
+		if keys {
+			incoming.TelegramToken, incoming.TelegramChat, incoming.DiscordWebhook = "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"
+		}
+		if err := settings.Save(local); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
+			t.Fatal(err)
+		}
+		want := map[bool][3]string{false: {local.TelegramToken, local.TelegramChat, local.DiscordWebhook}, true: {"2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"}}[keys]
+		if got := settings.Load(); [3]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook} != want {
+			t.Errorf("keys %v: restored %q, want %q", keys, [3]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook}, want)
+		}
+	}
+}
 func mustOpen(t *testing.T, data []byte) []byte {
 	t.Helper()
 	b, err := Open(data, "pw")

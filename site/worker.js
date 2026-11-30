@@ -28,6 +28,10 @@
 //                          the contributors page, its table put in from
 //                          public/contributors/<lang>.html (credits-cli.mjs
 //                          wall, at each deploy)
+//   /c/<id>                a contributor's card (cards.js), from
+//                          public/contributors/c/<id>.json
+//   /c/<id>/og.jpg         its link preview's picture, drawn by headless
+//                          Chrome (BROWSER) and kept in R2 (CARDS)
 //   /download              the Apple Silicon dmg
 //   /download/mac-arm64    the same;  /download/mac-intel  the Intel dmg
 //   /download/windows      the Windows app (x64);  /download/windows-arm64
@@ -53,6 +57,9 @@
 //                          shared artifacts: a page a magpie user shared,
 //                          and sharing, updating and taking one down
 //                          (shares.js); a.usemagpie.ai serves their files
+//   /g/<id>, /groups, /api/groups, /api/groups/<id>
+//                          shared routing groups: a group's page and the
+//                          gallery, and sharing or listing them (groups.js)
 //
 // Everything else is the static site in public/.
 
@@ -61,6 +68,12 @@ import { PARTNERS } from "./partners.js";
 import { SPONSORS } from "./sponsors.js";
 import { serve as serveFile, held, onR2, mirror, githubFile } from "./files.js";
 import { api as shareAPI, page as sharePage, content as shareContent, prune as pruneShares, CONTENT as SHARE_HOST } from "./shares.js";
+import { api as groupAPI, page as groupPage, prune as pruneGroups } from "./groups.js";
+import { api as liveAPI, ShareLive } from "./live.js";
+import { page as cardPage, ogImage as cardPicture } from "./cards.js";
+
+// each shared page's data and room (live.js)
+export { ShareLive };
 
 const REPO = "yetone/magpie-releases";
 const SITE = "https://usemagpie.ai";
@@ -95,9 +108,25 @@ export default {
       url.hostname = url.hostname.slice(4);
       return Response.redirect(url.toString(), 301);
     }
-    if (url.pathname === "/api/shares" || url.pathname.startsWith("/api/shares/")) return shareAPI(req, env, ctx);
+    if (url.pathname.startsWith("/api/visitors") || url.pathname.startsWith("/api/shares/")) {
+      const got = await liveAPI(req, env, ctx);
+      if (got) return got;
+    }
+    // a path neither knows (a malformed id, an unknown call) is a 404,
+    // not a Worker exception
+    if (url.pathname === "/api/shares" || url.pathname.startsWith("/api/shares/"))
+      return (await shareAPI(req, env, ctx)) || Response.json({ error: "no such call" }, { status: 404 });
     if (url.pathname.startsWith("/a/")) {
       const got = await sharePage(req, env);
+      if (got) return got;
+    }
+    if (url.pathname === "/api/groups" || url.pathname.startsWith("/api/groups/")) return groupAPI(req, env, ctx);
+    if (url.pathname.startsWith("/g/") || url.pathname === "/groups" || url.pathname === "/groups/") {
+      const got = await groupPage(req, env);
+      if (got) return got;
+    }
+    if (url.pathname.startsWith("/c/")) {
+      const got = (await cardPicture(req, env, ctx)) || (await cardPage(req, env, ctx));
       if (got) return got;
     }
     if (url.pathname === "/api/plugins/tagged") return taggedPlugins(ctx);
@@ -213,6 +242,7 @@ export default {
     else {
       ctx.waitUntil(keepLedger(env, Date.now()).catch((e) => console.log("ledger", String(e))).then(() => keepDaily(env, Date.now())));
       ctx.waitUntil(pruneShares(env).catch((e) => console.log("shares", String(e))));
+      ctx.waitUntil(pruneGroups(env).catch((e) => console.log("groups", String(e))));
     }
   },
 };
@@ -307,7 +337,6 @@ function translate(res, lang) {
     });
   return rw.transform(out);
 }
-
 
 // The contributors page: its #wall gets the table credits-cli.mjs rendered
 // for that language at deploy. Without it (a deploy that couldn't build

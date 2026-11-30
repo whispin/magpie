@@ -103,6 +103,9 @@ const (
 func (n *notifier) send(title, body string) { n.sendAs("magpie-alert-", title, body) }
 
 func (n *notifier) sendAs(kind, title, body string) {
+	// every alert goes to Telegram and Discord too, each that is set,
+	// whether or not the system lets this computer notify (gandli on X)
+	alertPush(title, body)
 	if !n.allowed() {
 		return
 	}

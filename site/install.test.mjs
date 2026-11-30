@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -151,7 +151,7 @@ else fs.writeFileSync(args[args.indexOf("-o") + 1], tamper && url.startsWith(tam
     MAGPIE_TTY: tty ? join(dir, "tty") : join(dir, "no-tty"),
     INSTALL_PM_LOG: pmLog,
     INSTALL_PM_FAILS: pmFails ? "1" : "",
-    PATH: tools + ":" + (sudo ? process.env.PATH : systemPath(dir)),
+    PATH: [tools, sudo ? process.env.PATH : systemPath(dir)].join(delimiter),
     XDG_CONFIG_HOME: join(dir, "config"),
     XDG_DATA_HOME: join(dir, "share"),
     INSTALL_REQUESTS: requests,
@@ -381,7 +381,7 @@ test("--uninstall with magpie deleted already downloads one to disconnect the ag
 test("--uninstall with magpie deleted leaves another magpie's agents to it", (t) => {
   const r = installedDesktop(t);
   rmSync(r.exe);
-  const other = join(r.env.PATH.split(":")[0], "magpie");
+  const other = join(r.env.PATH.split(delimiter)[0], "magpie");
   writeFileSync(other, fakeMagpie("other: "), { mode: 0o755 });
   const u = r.run(["--uninstall"]);
   assert.equal(u.status, 0, u.stderr);
