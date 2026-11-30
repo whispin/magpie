@@ -172,6 +172,36 @@ func TestPrivacyReleaseRunsOnlyOnMainPush(t *testing.T) {
 	}
 }
 
+func TestReleasePublishesWindowsDesktopWithoutCLI(t *testing.T) {
+	path := filepath.Join("..", "..", ".github", "workflows", "release.yml")
+	workflow, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(workflow)
+	start := strings.Index(source, "  build-windows:")
+	if start < 0 {
+		t.Fatal("release workflow has no Windows desktop job")
+	}
+	end := strings.Index(source[start:], "  build-linux:")
+	if end < 0 {
+		t.Fatal("Windows desktop job is not followed by the Linux job")
+	}
+	job := source[start : start+end]
+	if !strings.Contains(job, "make release-windows") {
+		t.Error("Windows job does not build the desktop binaries")
+	}
+	if strings.Contains(source, "build-cli-and-windows") || strings.Contains(source, "release-cli") || strings.Contains(source, "magpie-cli-") {
+		t.Error("release workflow still builds or publishes CLI binaries")
+	}
+	if !strings.Contains(source, "needs: [meta, build-windows, build-linux, build-darwin]") {
+		t.Error("release job does not depend on the Windows desktop build")
+	}
+	if !strings.Contains(job, "path: dist/magpie-windows-*.exe") {
+		t.Error("Windows job does not limit its artifact to Windows desktop binaries")
+	}
+}
+
 func TestPrivacyBuildContainsNoGroupShareReporting(t *testing.T) {
 	for _, name := range []string{
 		"internal/groupshare/groupshare.go",

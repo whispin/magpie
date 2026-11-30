@@ -25,7 +25,7 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=v$VER" >> "$GITHUB_OUTPUT"
 
-  build-cli-and-windows:
+  build-windows:
     needs: meta
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -39,13 +39,10 @@ jobs:
       - name: Build Windows desktop binaries
         run: make release-windows VERSION="${{ needs.meta.outputs.version }}"
 
-      - name: Build CLI binaries for all targets
-        run: make release-cli VERSION="${{ needs.meta.outputs.version }}"
-
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-cli-windows
-          path: dist/*
+          name: dist-windows-desktop
+          path: dist/magpie-windows-*.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -129,7 +126,7 @@ jobs:
           retention-days: 1
 
   release:
-    needs: [meta, build-cli-and-windows, build-linux, build-darwin]
+    needs: [meta, build-windows, build-linux, build-darwin]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
