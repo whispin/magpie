@@ -199,14 +199,51 @@ func TestReleasePublishesWindowsDesktopWithoutCLI(t *testing.T) {
 	if !strings.Contains(job, "make release-windows") {
 		t.Error("Windows job does not build the desktop binaries")
 	}
-	if strings.Contains(source, "build-cli-and-windows") || strings.Contains(source, "release-cli") || strings.Contains(source, "magpie-cli-") {
-		t.Error("release workflow still builds or publishes CLI binaries")
+	// Windows still ships the desktop app only. The terminal-only CLI is
+	// Linux's (build-linux-cli, release-cli TARGETS=linux/…): the Windows
+	// .exe releases are the GUI, and a magpie-cli-*.exe beside them would be
+	// picked up by updates as a second, GUI-less Windows build.
+	if strings.Contains(source, "release-cli TARGETS=\"windows/") || strings.Contains(source, "magpie-cli-windows") {
+		t.Error("release workflow builds Windows CLI binaries")
 	}
-	if !strings.Contains(source, "needs: [meta, build-windows, build-linux, build-darwin]") {
+	if !strings.Contains(source, "needs: [meta, build-windows, build-linux, build-linux-cli, build-darwin]") {
 		t.Error("release job does not depend on the Windows desktop build")
 	}
 	if !strings.Contains(job, "path: dist/magpie-windows-*.exe") {
 		t.Error("Windows job does not limit its artifact to Windows desktop binaries")
+	}
+}
+
+func TestReleasePublishesLinuxCLIForBothArches(t *testing.T) {
+	path := filepath.Join("..", "..", ".github", "workflows", "release.yml")
+	workflow, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(workflow)
+	start := strings.Index(source, "  build-linux-cli:")
+	if start < 0 {
+		t.Fatal("release workflow has no Linux CLI job")
+	}
+	end := strings.Index(source[start:], "  build-darwin:")
+	if end < 0 {
+		t.Fatal("Linux CLI job is not followed by the macOS job")
+	}
+	job := source[start : start+end]
+	for _, want := range []string{
+		"goarch: amd64",
+		"goarch: arm64",
+		"make release-cli TARGETS=\"${{ matrix.goos }}/${{ matrix.goarch }}\"",
+		"CGO_ENABLED: '0'",
+		"path: dist/magpie-cli-${{ matrix.goos }}-${{ matrix.goarch }}",
+	} {
+		if !strings.Contains(job, want) {
+			t.Errorf("Linux CLI job lacks %q", want)
+		}
+	}
+	// the release job has to wait for them, or the assets never ship
+	if !strings.Contains(source, "needs: [meta, build-windows, build-linux, build-linux-cli, build-darwin]") {
+		t.Error("release job does not depend on the Linux CLI build")
 	}
 }
 

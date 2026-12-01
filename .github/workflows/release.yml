@@ -78,6 +78,51 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The terminal-only magpie for Linux (and Termux's Android build): no GUI,
+  # so it is CGO_ENABLED=0 and every arch cross-compiles on a stock runner.
+  # One job per arch rather than make release-cli's whole TARGETS list, so a
+  # slow or red arch doesn't hold the others, and a native arm64 runner
+  # builds arm64. conpty-pair is Windows' only; the Linux binaries need the
+  # packed assets, which release-cli makes first.
+  build-linux-cli:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64, os: ubuntu-24.04 }
+          - { goos: linux, goarch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the Linux CLI binary
+        env:
+          CGO_ENABLED: '0'
+        run: make release-cli TARGETS="${{ matrix.goos }}/${{ matrix.goarch }}"
+
+      - name: Check the binary
+        run: |
+          set -euo pipefail
+          out="dist/magpie-cli-${{ matrix.goos }}-${{ matrix.goarch }}"
+          file "$out"
+          test "$(file -b --mime-type "$out")" = "application/x-executable"
+          # the runner is this arch's, so the binary must run here: it
+          # reported a version, not the loader's "Exec format error"
+          "$out" version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-cli-${{ matrix.goarch }}
+          path: dist/magpie-cli-${{ matrix.goos }}-${{ matrix.goarch }}
+          if-no-files-found: error
+          retention-days: 1
+
   build-darwin:
     needs: meta
     strategy:
@@ -126,7 +171,7 @@ jobs:
           retention-days: 1
 
   release:
-    needs: [meta, build-windows, build-linux, build-darwin]
+    needs: [meta, build-windows, build-linux, build-linux-cli, build-darwin]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
