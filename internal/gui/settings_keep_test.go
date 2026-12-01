@@ -145,6 +145,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		ModelHeaders:         map[string]map[string]string{"p/m": {"X-Endpoint": "ep-1"}},
 		ModelSystemPrompts:   map[string]string{"p/m": "Answer in Chinese."},
 		ModelTiers:           map[string]string{"p/m": "ultrafast"},
+		ModelUpstreams:       map[string]string{"p/m": "deepinfra/fp4"},
 		ModelEffortOverrides: map[string][]string{"p/m": {"low", "high"}},
 		ModelFastOffered:     map[string]bool{"p/m": true},
 		RedactRules:          []redact.Rule{{Kind: "prefix", Prefix: "oc_sk_"}},
@@ -252,13 +253,18 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	was.RedactModelDir = "/Volumes/models"            // Privacy's Advanced › models folder, moved by its own route
 	was.Name = "Tokyo box"                            // Network and sharing's Advanced › Name, sent by its own row alone
 	was.TimeZone = "Asia/Tokyo"                       // Settings > Usage's Advanced › Time zone, sent by its own row alone
+	// Privacy's Advanced › how long and how much recorded gateway
+	// conversations are kept, each sent by its own row alone (wangdepan on X)
+	was.GatewayKeepDays, was.GatewayKeepMB = 45, 2048
 	gpuOn := true
 	was.GPURendering = &gpuOn // Settings > General's Advanced › GPU rendering, sent by that row alone
 	// the zone an account's own time was set in, by its own route (plugins#1346);
 	// a theme save sends the browser's zone and changes neither time
 	was.ClockZones = map[string]string{settings.ClockCodexWarmOf("me@example.com"): "America/New_York"}
-	// Telegram and Discord have their own route (settings/alert-channels)
+	// Telegram, Discord and Pushover have their own route (settings/alert-channels)
 	was.TelegramToken, was.TelegramChat, was.DiscordWebhook = "1:kept", "12345", "https://discord.com/api/webhooks/1/kept"
+	was.PushoverToken, was.PushoverUser = "aKeptPushoverTokenForTests0001", "uKeptPushoverUserKeyForTest001"
+	was.TelegramAPI = "https://tg.example.com/bot-api"
 	// the Routing groups page's defaults for every group (groups/defaults)
 	was.GroupSink, was.GroupFirstToken, was.GroupPatience = true, 30, 120
 	// Retired telemetry preferences remain inert but survive unrelated saves.

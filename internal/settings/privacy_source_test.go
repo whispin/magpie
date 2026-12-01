@@ -108,7 +108,15 @@ func TestPrivacyBuildContainsNoRemoteUpdateSenders(t *testing.T) {
 }
 
 func TestPrivacyBuildContainsNoCoreFeedReaders(t *testing.T) {
-	for _, name := range []string{"internal/update/fallback.go", "internal/update/source.go", "internal/gui/assets/updatesource.js", "internal/gui/stable_install.go"} {
+	for _, name := range []string{
+		"internal/update/fallback.go",
+		"internal/update/source.go",
+		"internal/update/hook.go",
+		"internal/settings/updatehook.go",
+		"internal/gui/assets/updatesource.js",
+		"internal/gui/assets/updatehook.js",
+		"internal/gui/stable_install.go",
+	} {
 		if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(name))); err == nil {
 			t.Errorf("retired core update source restored: %s", name)
 		} else if !os.IsNotExist(err) {
@@ -206,12 +214,14 @@ func TestPrivacyBuildContainsNoGroupShareReporting(t *testing.T) {
 	for _, name := range []string{
 		"internal/groupshare/groupshare.go",
 		"internal/gui/groups_share.go",
+		"internal/gui/assets/plugins/routing/client.js",
+		"internal/gui/assets/plugins/routing/routing.css",
 	} {
 		source, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, forbidden := range []string{"Report(", "Like(", "Liked(", "/api/groups/report", "/api/groups/like", "stats.InstallID"} {
+		for _, forbidden := range []string{"Report(", "Like(", "Liked(", "/api/groups/report", "/api/groups/like", "groups/like", "rt-gal-like", "rt-ggal-like", "stats.InstallID"} {
 			if strings.Contains(string(source), forbidden) {
 				t.Errorf("shared-group reporting path %q remains in %s", forbidden, name)
 			}

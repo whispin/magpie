@@ -17,14 +17,17 @@ type channel struct {
 	send func(ctx context.Context, title, body string) error
 }
 
-// channels returns the user-configured chat alert channels (Telegram and Discord).
+// channels returns the user-configured chat alert channels (Telegram, Discord and Pushover).
 func channels(s settings.Settings) []channel {
 	var out []channel
-	if t := (chatpush.Telegram{Token: s.TelegramToken, Chat: s.TelegramChat}); t.On() {
+	if t := (chatpush.Telegram{Token: s.TelegramToken, Chat: s.TelegramChat, API: s.TelegramAPI}); t.On() {
 		out = append(out, channel{"telegram", func(ctx context.Context, title, body string) error { return chatpush.PushTelegram(ctx, t, title, body) }})
 	}
 	if d := (chatpush.Discord{Webhook: s.DiscordWebhook}); d.On() {
 		out = append(out, channel{"discord", func(ctx context.Context, title, body string) error { return chatpush.PushDiscord(ctx, d, title, body) }})
+	}
+	if p := (chatpush.Pushover{Token: s.PushoverToken, User: s.PushoverUser}); p.On() {
+		out = append(out, channel{"pushover", func(ctx context.Context, title, body string) error { return chatpush.PushPushover(ctx, p, title, body) }})
 	}
 	return out
 }

@@ -55,7 +55,7 @@ test("privacy: shared routing groups have no reporting or likes telemetry", () =
   const groups = readFileSync(new URL("./groups.js", import.meta.url), "utf8");
   assert.doesNotMatch(groups, /\/api\/groups\/report|\/api\/groups\/like|group_uses|group_likes|\buses\s*:|\blikes\s*:/);
   const routingClient = readFileSync(new URL("../internal/gui/assets/plugins/routing/client.js", import.meta.url), "utf8");
-  assert.doesNotMatch(routingClient, /groups\/like|rt-ggal-like/);
+  assert.doesNotMatch(routingClient, /groups\/like|rt-g(?:gal|al)-like/);
 });
 
 test("privacy: site public assets have no analytics sender", () => {

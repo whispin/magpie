@@ -40,7 +40,7 @@ var Keys = []string{
 	"proxy", "pluginProxy",
 	// privacy
 	"redact", "redactPersonal", "redactKinds", "redactWords", "redactWordsAnyCase", "redactWordsWhole", "redactShape",
-	"hideRequestText",
+	"hideRequestText", "gatewayKeepDays", "gatewayKeepMB",
 	// warm-ups and check-ins
 	"codexWarmup", "claudeWarmup", "codexWarmAt", "claudeWarmAt", "codexWarmAts", "claudeWarmAts",
 	"workbuddyCheckin", "traeCheckin", "minimaxCheckin", "qoderCheckin", "checkinAt",
@@ -237,6 +237,14 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	if _, sent := fields["classifyTimeout"]; !sent {
 		in.ClassifyTimeout = cur.ClassifyTimeout
 	}
+	// nor how long and how much recorded gateway conversations are kept,
+	// which a page or a CLI from before them never sends
+	if _, sent := fields["gatewayKeepDays"]; !sent {
+		in.GatewayKeepDays = cur.GatewayKeepDays
+	}
+	if _, sent := fields["gatewayKeepMB"]; !sent {
+		in.GatewayKeepMB = cur.GatewayKeepMB
+	}
 	// nor what every routing group does that says nothing of its own,
 	// which the Routing groups page sets (jiezhengj on Discord)
 	if _, sent := fields["groupSink"]; !sent {
@@ -333,8 +341,10 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.Wallpaper = cur.Wallpaper // set on its own (appearance/wallpaper)
 	in.LAN, in.LANKey = cur.LAN, cur.LANKey
 	in.LANKeyID = cur.LANKeyID
-	// Telegram and Discord have their own route (alert-channels); the page never sees their credentials
+	// Telegram, Discord and Pushover have their own route (alert-channels); the page never sees their credentials
 	in.TelegramToken, in.TelegramChat, in.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.DiscordWebhook
+	in.TelegramAPI = cur.TelegramAPI
+	in.PushoverToken, in.PushoverUser = cur.PushoverToken, cur.PushoverUser
 
 	in.Port = cur.Port                           // set on its own (port), which moves the gateway
 	in.CORSOrigins = cur.CORSOrigins             // set on its own (cors)

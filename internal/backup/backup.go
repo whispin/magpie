@@ -359,6 +359,7 @@ func Collect(keys bool, app string) (Bundle, error) {
 			// a bot's token and its chat go together: a chat with another
 			// machine's token would be half a channel
 			s.TelegramToken, s.TelegramChat, s.DiscordWebhook = "", "", ""
+			s.PushoverToken, s.PushoverUser = "", ""
 		}
 		b.Settings = &s
 	}
@@ -633,7 +634,11 @@ func Restore(b Bundle, parts Parts) (Result, error) {
 		if !keys {
 			s.LANKey, s.LANKeyID = cur.LANKey, cur.LANKeyID
 			s.GitHubToken = cur.GitHubToken
-			s.TelegramToken, s.TelegramChat, s.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.DiscordWebhook
+			// a key stays with the server it is sent to, as the OTLP
+			// headers below do: a backup's own Telegram Bot API
+			// server would be handed this machine's bot token
+			s.TelegramToken, s.TelegramChat, s.TelegramAPI, s.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.TelegramAPI, cur.DiscordWebhook
+			s.PushoverToken, s.PushoverUser = cur.PushoverToken, cur.PushoverUser
 			s.OTel.Headers = nil
 			if strings.TrimRight(strings.TrimSpace(s.OTel.Endpoint), "/") == cur.OTel.Endpoint {
 				s.OTel.Headers = cur.OTel.Headers

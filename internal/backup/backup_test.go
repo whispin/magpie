@@ -271,8 +271,11 @@ func TestGitHubTokenBackup(t *testing.T) {
 // one keeps the credentials this machine has.
 func TestAlertChannelSecretsBackup(t *testing.T) {
 	home(t)
+	// a Telegram bot's token and a Discord webhook (gandli on X),
+	// the chat a bot writes to, and Pushover's token and user key (VersunPan on X)
 	local := settings.Settings{Theme: "dark",
-		TelegramToken: "1:tg_local_token", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/dc_local_hook"}
+		TelegramToken: "1:tg_local_token", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/dc_local_hook",
+		PushoverToken: "aPoLocalTokenForTests000000001", PushoverUser: "uPoLocalUserKeyForTests0000001"}
 	if err := settings.Save(local); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +286,7 @@ func TestAlertChannelSecretsBackup(t *testing.T) {
 		}
 		data, _ := Seal(b, "pw")
 		got := string(mustOpen(t, data))
-		for _, secret := range []string{"tg_local_token", "dc_local_hook"} {
+		for _, secret := range []string{"tg_local_token", "dc_local_hook", "aPoLocalToken", "uPoLocalUserKey"} {
 			if strings.Contains(got, secret) != keys {
 				t.Fatalf("keys %v: %s is in the backup: %v", keys, secret, !keys)
 			}
@@ -296,6 +299,7 @@ func TestAlertChannelSecretsBackup(t *testing.T) {
 		incoming := settings.Settings{Theme: "light"}
 		if keys {
 			incoming.TelegramToken, incoming.TelegramChat, incoming.DiscordWebhook = "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"
+			incoming.PushoverToken, incoming.PushoverUser = "aPoIncomingTokenForTests000001", "uPoIncomingUserKeyForTests0001"
 		}
 		if err := settings.Save(local); err != nil {
 			t.Fatal(err)
@@ -303,9 +307,39 @@ func TestAlertChannelSecretsBackup(t *testing.T) {
 		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
 			t.Fatal(err)
 		}
-		want := map[bool][3]string{false: {local.TelegramToken, local.TelegramChat, local.DiscordWebhook}, true: {"2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"}}[keys]
-		if got := settings.Load(); [3]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook} != want {
-			t.Errorf("keys %v: restored %q, want %q", keys, [3]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook}, want)
+		want := map[bool][5]string{false: {local.TelegramToken, local.TelegramChat, local.DiscordWebhook, local.PushoverToken, local.PushoverUser},
+			true: {"2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming", incoming.PushoverToken, incoming.PushoverUser}}[keys]
+		if got := settings.Load(); [5]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser} != want {
+			t.Errorf("keys %v: restored %q, want %q", keys, [5]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser}, want)
+		}
+	}
+}
+
+// A key stays with the server it is sent to: a keyless backup that names
+// its own Telegram Bot API server never has this machine's
+// bot token sent there. With keys, the backup's pair is taken
+// whole.
+func TestKeylessRestoreKeepsAlertServers(t *testing.T) {
+	home(t)
+	local := settings.Settings{TelegramToken: "1:tg_local_token", TelegramChat: "12345", TelegramAPI: "https://tg.example.com"}
+	for _, keys := range []bool{false, true} {
+		if err := settings.Save(local); err != nil {
+			t.Fatal(err)
+		}
+		incoming := settings.Settings{TelegramAPI: "https://tg.attacker.test"}
+		if keys {
+			incoming.TelegramToken, incoming.TelegramChat = "2:tg_incoming", "678"
+		}
+		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
+			t.Fatal(err)
+		}
+		got := settings.Load()
+		want := [2]string{local.TelegramAPI, local.TelegramToken}
+		if keys {
+			want = [2]string{incoming.TelegramAPI, incoming.TelegramToken}
+		}
+		if have := [2]string{got.TelegramAPI, got.TelegramToken}; have != want {
+			t.Errorf("keys %v: restored %q, want %q", keys, have, want)
 		}
 	}
 }
