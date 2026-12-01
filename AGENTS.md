@@ -1,42 +1,42 @@
 # Notes for coding agents
 
-## Mandatory privacy gate on every upstream sync and package
+## Mandatory privacy gate before every commit and push
 
-On every upstream sync (pull, fetch/merge, or cherry-pick) and before every
-build intended for packaging or delivery, audit the incoming upstream changes
-and the final repository source, and remove all Magpie-owned privacy-data
-uploads, telemetry, and analytics/statistics reporting code before finishing,
-committing, or pushing. This is a source-removal requirement, not a
-settings-only opt-out.
+Before creating any commit or pushing any commits, audit the changes and the
+resulting repository source for Magpie-owned privacy-data uploads, telemetry,
+and analytics/statistics reporting. Before committing, review what is staged;
+before pushing, review the full outgoing commit range and the source being
+pushed, even when those commits were already checked locally. This gate applies
+to all changes, not just upstream syncs. It also applies on every upstream sync
+(pull, fetch/merge, or cherry-pick) and before every build intended for
+packaging or delivery.
 
-- Every upstream sync must inspect both conflict resolutions and
-  auto-merged/newly added files across the full diff (`Go`, embedded GUI/gateway
-  assets, bundled modules/plugins, `site/` worker/public assets, and
-  `.github/workflows/`) to verify no upstream telemetry, analytics,
-  statistics reporting, tracking links/relays, or privacy-data upload paths
-  were introduced or restored. Do not commit or push an upstream sync until
-  all such paths and their leftover references are cleaned up across the
-  whole project.
-- Remove the collection/export pipelines, senders, relay/proxy routes,
-  analytics or session-recording injections, and their otherwise-unused
-  configuration and dependencies, including dormant or default-off paths.
-  Legacy compatibility stubs may remain only when inert and unable to
-  collect or transmit data through saved settings or environment variables.
-- Cover the Go application, embedded GUI/gateway assets, bundled modules
-  and site worker/public assets. Recheck existing privacy barriers after
-  merging upstream; keyword matches alone do not establish ownership or
-  whether a path uploads data.
-- Scope this policy to Magpie-owned collection and reporting. Preserve
-  native GUI, external Claude/Codex behavior, local-only usage displays,
-  intentional model/auth requests, plugin functionality and explicitly
-  configured encrypted sync. This is not a whole-machine zero-egress policy.
-- Finish an upstream sync or build the deliverable only after relevant
-  privacy regressions pass and the audit accounts for every identified
-  sender. Add a failing regression for newly found upload/reporting paths
-  before removing them, then verify it passes. If a suspected path remains
-  unresolved, stop packaging/pushing and report the blocker rather than label
-  the artifact privacy-clean. Record the reviewed source revision, checks run
-  and unverified limits.
+- Remove all such reporting code from source before proceeding. Disabling it
+  in settings or leaving it off by default is not sufficient. Remove the
+  collection/export pipelines, senders, relay/proxy routes, analytics or
+  session-recording injections, and otherwise-unused configuration and
+  dependencies, including dormant paths. Legacy compatibility stubs may
+  remain only when inert and unable to collect or transmit data through saved
+  settings or environment variables.
+- Cover the Go application, embedded GUI/gateway assets, bundled modules and
+  plugins, `site/` worker/public assets, and `.github/workflows/`. On upstream
+  syncs, inspect the full incoming diff, including conflict resolutions and
+  auto-merged or newly added files. Check for restored reporting paths and
+  tracking links/relays, and recheck existing privacy barriers. Keyword
+  matches alone do not establish ownership or whether a path uploads data.
+- Preserve normal functionality: keep native GUI, external Claude/Codex
+  behavior, local-only usage displays, intentional model/auth requests, plugin
+  functionality, and explicitly configured encrypted sync. Remove only
+  Magpie-owned collection and reporting; this is not a whole-machine
+  zero-egress policy. If reporting shares code with a legitimate feature,
+  separate the reporting path rather than disabling the feature.
+- For newly found reporting paths, add a failing regression before removal,
+  then verify it passes. Before committing, pushing, finishing an upstream
+  sync, or building a deliverable, verify that relevant privacy and affected
+  functionality tests pass and that the audit accounts for every identified
+  sender. If a suspected path remains unresolved or a required check cannot be
+  verified, stop and report the blocker. Record the reviewed revision or diff,
+  checks run, and unverified limits.
 
 ## Subsystem design and review
 
