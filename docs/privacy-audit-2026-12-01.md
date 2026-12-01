@@ -49,6 +49,13 @@ Fork head before this merge: `f1d3d7cf8ab42f87594997a317220b05f50932fb`. Upstrea
 - `site/` tests (`node --test privacy.test.mjs privacy-source.test.mjs groups.test.mjs worker.test.mjs credits.test.mjs search.test.mjs card.test.mjs docs-lint.test.mjs`): 150/150 pass (0 fail, 0 skipped).
 - GUI Node source guards (`node --test nav-timeout.test.cjs i18n-keys.test.cjs i18n-en-no-cjk.test.cjs`): 9/9 pass (0 fail).
 
+## Second sync the same day — upstream `de86fbdf8`
+
+- Fork head before this merge: `d24b69320`. Upstream merged: `yetone/magpie` `de86fbdf8ed05de0ae95234e55fb3890f27e9e8a` (11 commits). Final tree is the merge commit that carries this section.
+- Disposition: nothing to remove. The full diff (8 new files, including `internal/provider/limit_rest_off.go`, `internal/gui/assets/limitrest.js`, and the test-only `internal/gateway/{codex_t3_agent,plugin_limit_rest_off,search_held}_test.go`, `internal/gui/plugin_limit_rest_off_test.go`, `internal/gui/tests/library-copy-path.test.cjs`, `internal/provider/limit_rest_off_test.go`) adds no telemetry, analytics, statistics reporting, tracking relay or privacy-data upload path. Matches for the audited keywords sit only in unchanged context lines of `LESSONS.md`, `docs/subsystems/providers-accounts.md`, `internal/gui/api.go` and `internal/gui/assets/app.js`. The only newly added outbound URLs are test literals (`https://api.openai.com/v1`, `https://go.dev/dl/`, local test hosts).
+- Leftover reference cleaned: `internal/gui/assets/app.js` still credited the retired `updatesource.js`'s `pillQuiet` for the Update pill's note; it now names `updatePillOff`, the function that decides it.
+- Verified: `go build -tags nogui ./...`, `go test ./internal/settings ./internal/provider -run 'TestPrivacy|TestLimitRest|TestTakesLimit'`, and `site/` `privacy.test.mjs` + `privacy-source.test.mjs` (40/40) pass. Still unverified as above: native `internal/gui` (no `gtk4`/`webkitgtk-6.0` here) and the Playwright GUI specs (no `playwright` installed).
+
 ## Unverified limits
 
 - Not run locally: Linux and macOS test suites (`wsl` failed to mount on this host), `bun` plugin host e2e test (`bun` not on `PATH`), full un-filtered Windows `go test ./...` (known Windows path/process/updater incompatibilities), and `site/install.test.mjs`.
