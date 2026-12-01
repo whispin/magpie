@@ -9506,6 +9506,11 @@ function renderEditor(p, presetID) {
 function drawEditor(p, presetID) {
   const pr = presetID ? providers.presets.find((x) => x.id === presetID) : p?.preset ? providers.presets.find((x) => x.id === p.preset) : null;
   const isNew = !p, custom = !pr && !p?.account, decides = !!(p?.decide || pr?.decide);
+  // "Set it aside when out of quota or rate limited", its row in
+  // limitrest.js: a provider of the user's and a plugin's, a moved
+  // built-in's among them (provider.TakesLimitRestOff)
+  const restOff = custom || p?.takesLimitRestOff;
+  const restRow = () => { const at = document.createComment(""), of = draft; advIn.append(at); import("./limitrest.js").then(() => draft === of && limitRestRow({ draft, at }), statusErr); };
   // a preset added again only through "Add another"
   const another = isNew && !!pr?.added;
   // Model settings folded afresh (#868)
@@ -9802,6 +9807,8 @@ function drawEditor(p, presetID) {
     advIn.append(...priceRateField(), ...countFreeField(), ...billingField(), ...rateWindowsField());
     if (p.cline) advIn.append(...upstreamField());
     advIn.append(...unmaskRow(""));
+    // a plugin's accounts likewise (SenseNova's 429s, on X)
+    if (restOff) restRow();
     ed.append(...pluginOptionsField(subOf(a.agent)));
     // a plugin's provider is reached inside magpie: its plugin:// URLs go
     // nowhere to show or test
@@ -9850,6 +9857,7 @@ function drawEditor(p, presetID) {
       const picked = accountModelsDraft(p);
       if (picked === false) return pickError();
       const body = { id: p.id, models: chosenIds(), noModels: noneChosen(), bestInFamily: bestChosen(), freeOnly: freeChosen(), unlisted: draft.unlisted, hiddenDrawers: draft.hiddenDrawers, hiddenVideomakers: draft.hiddenVideomakers, fallback: draft.fallback, contexts: cx.map, outputs: ox.map, compacts: cpx.map, maxImages, proxy, accountProxies: own.map, maxConcurrency, maxAccounts, ...queue, priceRate, rateWindows, modelPrefs: modelPrefsOfDraft(), pinUpstream: !!draft.pinUpstream, unredacted: !!draft.unredacted, countFree: !!draft.countFree, billing: draft.billing || "", ...(p.carriesCompaction ? { nativeCompaction: !!draft.nativeCompaction } : {}), ...routingOfDraft(p) };
+      if (restOff) body.limitRestOff = !!draft.limitRestOff;
       saving(saveBtn, t("Saving…"));
       saveAccountModelsDraft(picked).then(() => savePluginOptions(subOf(a.agent))).then(() => self.saveGatewayKeys?.(p)).then(() => self.saveAgentAccounts?.(p)).then(() => providerAction("save", body, t("{name} saved", { name: p.name })), (e) => { doneSaving(saveBtn); editorError(e.message || String(e)); }); };
     bar.append(cancel, saveBtn);
@@ -10156,11 +10164,7 @@ function drawEditor(p, presetID) {
   advIn.append(sockAt);
   import("./socketrow.js").then(() => draft === certDraft && socketRow({ p, draft, at: sockAt, socketable, addressOf, remote: () => remote, show: (f) => { showSocket = f; f(); } }), statusErr);
   // off, a 429 or quota refusal rests none of its keys (LimitRestOff, zoecats)
-  if (custom) {
-    const [rtk, rcb] = tick(t("Set it aside when out of quota or rate limited"), !draft.limitRestOff);
-    rcb.onchange = () => { draft.limitRestOff = !rcb.checked; };
-    advIn.append(...field(t("Rests"), rtk, t("Off: a 429 or an out-of-quota refusal doesn't rest its keys, and the next request is sent to it as usual. For a relay whose limits pass in a moment.")));
-  }
+  if (restOff) restRow();
 
   // Errors and Streaming (passerrors.js)
   if (p ? p.takesPassErrors : custom) {
@@ -10565,7 +10569,7 @@ function drawEditor(p, presetID) {
     if (certTakes()) for (const k of CERT_FIELDS) body[k] = onHTTPS() ? (draft[k] || "").trim() : "";
     pinBody(body, certTakes());
     if (socketable()) body.socket = draft.socket || "";
-    if (custom) body.limitRestOff = !!draft.limitRestOff;
+    if (restOff) body.limitRestOff = !!draft.limitRestOff;
     body.noBalanceProbe = !!draft.noBalanceProbe;
     if ((p?.preset || pr?.id) === "remote-magpie") body.upstreamProviders = !!draft.upstreamProviders;
     if (p?.takesImageFiles) body.imageFilesOff = !!draft.imageFilesOff;
