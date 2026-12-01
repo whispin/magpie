@@ -1,12 +1,22 @@
 # Notes for coding agents
 
-## Mandatory privacy gate before every package
+## Mandatory privacy gate on every upstream sync and package
 
-Before every build intended for packaging or delivery, including after any
-upstream pull or merge, audit the final source and remove all Magpie-owned
-privacy-data uploads, telemetry and analytics/statistics reporting code.
-This is a source-removal requirement, not a settings-only opt-out.
+On every upstream sync (pull, fetch/merge, or cherry-pick) and before every
+build intended for packaging or delivery, audit the incoming upstream changes
+and the final repository source, and remove all Magpie-owned privacy-data
+uploads, telemetry, and analytics/statistics reporting code before finishing,
+committing, or pushing. This is a source-removal requirement, not a
+settings-only opt-out.
 
+- Every upstream sync must inspect both conflict resolutions and
+  auto-merged/newly added files across the full diff (`Go`, embedded GUI/gateway
+  assets, bundled modules/plugins, `site/` worker/public assets, and
+  `.github/workflows/`) to verify no upstream telemetry, analytics,
+  statistics reporting, tracking links/relays, or privacy-data upload paths
+  were introduced or restored. Do not commit or push an upstream sync until
+  all such paths and their leftover references are cleaned up across the
+  whole project.
 - Remove the collection/export pipelines, senders, relay/proxy routes,
   analytics or session-recording injections, and their otherwise-unused
   configuration and dependencies, including dormant or default-off paths.
@@ -20,12 +30,13 @@ This is a source-removal requirement, not a settings-only opt-out.
   native GUI, external Claude/Codex behavior, local-only usage displays,
   intentional model/auth requests, plugin functionality and explicitly
   configured encrypted sync. This is not a whole-machine zero-egress policy.
-- Build the deliverable only after relevant privacy regressions pass and
-  the audit accounts for every identified sender. Add a failing regression
-  for newly found upload/reporting paths before removing them, then verify
-  it passes. If a suspected path remains unresolved, stop packaging and
-  report the blocker rather than label the artifact privacy-clean. Record
-  the reviewed source revision, checks run and unverified limits.
+- Finish an upstream sync or build the deliverable only after relevant
+  privacy regressions pass and the audit accounts for every identified
+  sender. Add a failing regression for newly found upload/reporting paths
+  before removing them, then verify it passes. If a suspected path remains
+  unresolved, stop packaging/pushing and report the blocker rather than label
+  the artifact privacy-clean. Record the reviewed source revision, checks run
+  and unverified limits.
 
 ## Subsystem design and review
 
