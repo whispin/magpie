@@ -296,7 +296,7 @@ test("groups: a group's page shows its models, routing and rules, escaped, with 
   // no like button, and the page's script may talk to no other origin
   assert.equal(html.includes('class="like"'), false);
   assert.equal(html.includes('fetch("/api/groups/like"'), false);
-  assert.match(csp, /connect-src 'self'/);
+  assert.equal(/connect-src/.test(csp), false);
   assert.match(html, /<meta property="og:description" content="A routing group for magpie: anthropic\/claude-opus-4-6 → openai\/gpt-5.5 → deepseek\/deepseek-v4">/);
   assert.match(html, /og:image" content="https:\/\/usemagpie.ai\/img\/og.png"/);
   assert.match(html, /mailto:yetoneful@gmail.com\?subject=Report%20a%20shared%20routing%20group%3A%20/);
