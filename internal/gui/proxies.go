@@ -43,6 +43,7 @@ type proxyUseJSON struct {
 	Where    string `json:"where,omitempty"` // "global" or "plugins"; else a provider
 	Provider string `json:"provider,omitempty"`
 	Account  string `json:"account,omitempty"`
+	Model    string `json:"model,omitempty"`
 }
 
 // proxyTestJSON is one connectivity check: whether a request got through
@@ -106,7 +107,7 @@ func savedProxies() []savedProxyJSON {
 			row.Uses = append(row.Uses, proxyUseJSON{Where: "plugins"})
 		}
 		for _, u := range provider.ProxyUses(p.ID) {
-			row.Uses = append(row.Uses, proxyUseJSON{Provider: u.Provider, Account: u.Account})
+			row.Uses = append(row.Uses, proxyUseJSON{Provider: u.Provider, Account: u.Account, Model: u.Model})
 		}
 		if c, ok := proxyTests[p.ID]; ok {
 			c := c

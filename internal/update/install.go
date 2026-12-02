@@ -1,5 +1,7 @@
 package update
 
+import "errors"
+
 // NoInstallEnv is retained for callers of the upstream installer. This
 // build never installs or switches to another executable, regardless of it.
 const NoInstallEnv = "MAGPIE_NO_INSTALL"
@@ -18,8 +20,22 @@ func Settled() {}
 // installed copy whose privacy provenance is unknown.
 func forwards(exe string) bool { return false }
 
-// File helpers also used by explicit staging and companion maintenance.
+// File helpers the companion maintenance and stage cleanup still call.
 var (
 	downloadFolder = isDownloadFolder
 	fileVersion    = exeVersion
+)
+
+// downloadName and isDownload are kept for callers of the upstream
+// installer: nothing here installs a download.
+func isDownload(exe string, ask bool) bool { return false }
+
+// AskFolder is never called: this build asks no folder to install in.
+var AskFolder func(suggest string, check func(dir string) error) string
+
+// ErrNeedsAdmin and ErrDownloadFolder belong to the upstream installer's
+// folder checks, retained so callers of them still build.
+var (
+	ErrNeedsAdmin     = errors.New("only an administrator can write to this folder")
+	ErrDownloadFolder = errors.New("downloads land in this folder")
 )

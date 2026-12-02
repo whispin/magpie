@@ -645,9 +645,10 @@ type Provider struct {
 	// (see account_names.go).
 	AccountNames map[string]string `json:"accountNames,omitempty"`
 	// KeySpendCaps is, for a provider of API keys, how much each key the
-	// user capped may spend, in USD as the Usage page prices its calls,
-	// a day, a month or in all, by its KeyID: past it, routing takes the
-	// key for used up until the period renews (see key_spend.go).
+	// user capped may spend, in USD as the Usage page prices its calls (or
+	// typed in yuan, its USD worked out at the rate then), a day, a month
+	// or in all, by its KeyID: past it, routing takes the key for used up
+	// until the period renews (see key_spend.go).
 	KeySpendCaps map[string]SpendCap `json:"keySpendCaps,omitempty"`
 	// KeyOwnBalances is, for a provider of API keys whose vendor tells no
 	// balance, what the user typed is left on each key, by its KeyID: the
@@ -701,6 +702,11 @@ type Provider struct {
 	// no body, for an endpoint that answers only a POST (#2368). Any other
 	// is refused when the balance is read (balanceMethodOf).
 	BalanceMethod string `json:"balanceMethod,omitempty"`
+	// QuotaGroups are the allowances the user named, each read from the
+	// Balance URL's reply or a URL of its own and shown on the provider's
+	// card as a window of its own (quota_groups.go): a month's total and
+	// the overseas models' share of it, apart.
+	QuotaGroups []QuotaGroup `json:"quotaGroups,omitempty"`
 	// NoBalanceProbe turns off the look for a balance query on a relay
 	// added with no Balance URL (balance_probe.go).
 	NoBalanceProbe bool `json:"noBalanceProbe,omitempty"`
@@ -1149,6 +1155,7 @@ func (p Provider) clone() Provider {
 	p.KeyRateFactors = maps.Clone(p.KeyRateFactors)
 	p.EndpointPriceRates = maps.Clone(p.EndpointPriceRates)
 	p.KeyBalanceAuth = maps.Clone(p.KeyBalanceAuth)
+	p.QuotaGroups = cloneQuotaGroups(p.QuotaGroups)
 	p.AgentAccounts = maps.Clone(p.AgentAccounts)
 	if p.AccountWindowCaps != nil {
 		m := make(map[string]map[string]int, len(p.AccountWindowCaps))
@@ -2212,6 +2219,7 @@ func normalize(p Provider) Provider {
 	p.EndpointPriceRates = normalEndpointPriceRates(p)
 	p.AgentAccounts = normalAgentAccounts(p.AgentAccounts)
 	p.KeyBalanceAuth = normalKeyBalanceAuth(p.KeyBalanceAuth, p)
+	p.QuotaGroups = normalQuotaGroups(p.QuotaGroups)
 	if TopUpRateOK(p.TopUpRate) != "" {
 		p.TopUpRate = 0
 	}
@@ -2296,8 +2304,9 @@ func normalize(p Provider) Provider {
 	// a Zen or Go provider saved before its preset had System One for its
 	// decision models (01huadalang: Zen's Jev was asked as a chat model,
 	// and failed), an OpenRouter one before its decision models were listed
-	// (ARNO)
-	if (p.Preset == "opencode-zen" || p.Preset == "opencode-go" || p.Preset == "openrouter") && p.Decide == "" && p.Chat != "" {
+	// (ARNO), or a Vercel one before its evaluation models were offered at
+	// the OpenAI-compatible Decisions API (#8377)
+	if (p.Preset == "opencode-zen" || p.Preset == "opencode-go" || p.Preset == "openrouter" || p.Preset == "vercel") && p.Decide == "" && p.Chat != "" {
 		if pr := Preset(p.Preset); pr != nil {
 			p.Decide = pr.Decide
 		}

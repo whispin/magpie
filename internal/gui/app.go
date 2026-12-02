@@ -125,6 +125,8 @@ type host struct {
 	mainMake    pendingMain
 	makingPanel bool
 	remoteMake  pendingRemote
+	// panelUsedOnce writes panelUsed once a run (usedPanel)
+	panelUsedOnce sync.Once
 	// the main window placed as it was last left (placeMain), and so shown
 	placed atomic.Pointer[application.WebviewWindow]
 
@@ -357,7 +359,11 @@ func Run(version string, showMain bool, link string) error {
 	if devRole() == "backend" {
 		return devBackend(func(w Windows) http.Handler { return Handler(w, startBackend()) })
 	}
-
+	// Windows: a magpie running as administrator can't be reached from a
+	// launch that isn't, so this one says so instead of ending unseen.
+	if stopBesideElevated() {
+		return nil
+	}
 	// A restart to update on a Mac or Linux started this one beside the
 	// magpie before, which hands it the gateway (handover.go).
 	startExe, _ = update.Executable()
@@ -522,6 +528,10 @@ func Run(version string, showMain bool, link string) error {
 	// now, as the made-again path hasn't been run in a real window there.
 	if !panelOnFirstOpen(runtime.GOOS) {
 		h.panel = h.makePanel()
+	} else {
+		// unless it is opened here: then it is made a moment after start,
+		// so the first click finds its page drawn, not loading (panelAhead)
+		h.makePanelAhead(panelAheadAfter)
 	}
 	// So is its main window, when magpie starts without it (at login,
 	// `magpie tray`, or for the panel): it is made by openMain when first
@@ -1069,6 +1079,7 @@ func (h *host) togglePanelNow() {
 			hideWebview(h.panel)
 			return
 		}
+		h.usedPanel() // made ahead from the next start on (panelAhead)
 		h.placeByIcon(h.panel)
 		showWebview(h.panel).Focus()
 		h.tellPanelSide()
