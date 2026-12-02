@@ -369,7 +369,7 @@ function toneCheck(img) {
     swap();
   }, { once: true });
 }
-const pngIcons = new Set(["aigocode", "crush", "zcode", "alma", "hanako", "cindy", "lody", "typesafe", "atomcode", "snow", "mlx-serve", "gpustack", "mothx", "zoo-code", "kimi-code-desktop", "catpaw", "openbot", "avibe", "kun", "nowledge-mem", "orca", "pi-desktop", "popagent"]);
+const pngIcons = new Set(["aigocode", "crush", "zcode", "alma", "hanako", "cindy", "lody", "typesafe", "atomcode", "snow", "mlx-serve", "gpustack", "mothx", "zoo-code", "kimi-code-desktop", "catpaw", "openbot", "avibe", "kun", "nowledge-mem", "orca", "pi-desktop", "popagent", "hindsight"]);
 
 // lazy: a picture in a long list (Plugins' rows) is asked for near the
 // screen: each SVG an <img> draws is a ~0.6 MB webview document, kept (#909)
@@ -7518,7 +7518,7 @@ function subTile(x) {
     markAdded(b, x.single ? 1 : n);
     b.title += "\n" + (x.single ? t("Signed in") : t(n === 1 ? "1 account" : "{n} accounts", { n })) + " · " + t(x.single ? "signed in · click to switch account" : "click to add another account");
   }
-  b.onclick = () => startSignIn(x.agent);
+  b.onclick = () => startSignIn(x.agent, false, undefined, { where: 1 });
   return b;
 }
 
@@ -9016,7 +9016,7 @@ $("#modal").addEventListener("keydown", (e) => {
 });
 // A dialog stays centred while it fills in, until the reader's first press
 // or key (the owner 10-24); then it holds what was last pressed in place.
-const modalHold = { off: 0, at: null, y: 0, cap: null, capSet: "", touched: false, copy: null };
+const modalHold = { off: 0, at: null, y: 0, cap: null, capSet: "", touched: false, copy: null, box: "" };
 // openModal giving a redraw's focus back: not a new place to hold
 let modalRefocus = false;
 // how far down the dialog an element sits, its animation left out: one
@@ -9099,13 +9099,13 @@ function holdModal(later) {
   if (!modalHold.touched) {
     // untouched: centred, as it opened, over what it holds now; measured
     // by its layout, as content that comes while it opens is measured
-    // under the open's scale
+    // under the open's scale. No cap from its place: capped by it, a dialog
+    // growing from short would take a frame a step to reach the middle, and
+    // one let go by a resize would be centred at its held height
+    d.style.maxHeight = "100%";
     modalHold.off = Math.max(0, (space - Math.min(d.offsetHeight, space)) / 2);
     modalHold.cap = null;
-    // no cap from its place: capped by it, a dialog growing from short would
-    // take a frame a step to reach the middle
     d.style.top = modalHold.off + "px";
-    d.style.maxHeight = "100%";
     modalHold.capSet = "";
     if (y != null) modalHold.y = modalDepth(modalHold.at, d) ?? y;
     modalHold.screen = modalHold.off + modalHold.y + modalScrolled(modalHold.at);
@@ -9149,7 +9149,15 @@ function holdModal(later) {
 {
   const m = $("#modal"), d = m.firstElementChild, later = () => holdModal(true);
   new ResizeObserver(later).observe(d);
-  new ResizeObserver(later).observe(m);
+  // the window resized: held or not, the dialog is centred again over what
+  // it holds, until the next press (normalcoder_ on X: held at its first
+  // top, a shorter window squeezed it from below)
+  new ResizeObserver(() => {
+    const box = m.hidden ? "" : m.clientWidth + "x" + m.clientHeight;
+    if (box && modalHold.box && box !== modalHold.box) modalHold.touched = false;
+    modalHold.box = box;
+    later();
+  }).observe(m);
   new MutationObserver(() => holdModal()).observe(d, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "open"] });
   // the reader's own press or key: from here the dialog holds its place
   m.addEventListener("pointerdown", (e) => { modalHold.touched = true; modalMark(e.target); }, true);
@@ -12839,9 +12847,13 @@ async function startSignIn(agent, risky, site, o = {}) {
   if (signingOpen()) api("signin/" + signing.id + "/cancel", {}).catch(() => {});
   if (signing?.behind) api("signin/" + signing.behind + "/cancel", {}).catch(() => {});
   if (subOf(agent)?.risk && !risky && !o.user && !hasLogins(agent)) {
-    signing = { agent, state: "risk", forUser: o.user, picked: o.proxy };
-    renderProviders();
-    return;
+    return signAsk({ agent, state: "risk", forUser: o.user, picked: o.proxy });
+  }
+  // the Add sheet's Claude and ChatGPT ask where first, as nothing has
+  // opened yet (0xYaCo on X); nothing opens here when Settings keeps
+  // sign-in pages to their link, or for a page on another computer
+  if (o.where && !site && awayOf(subOf(agent)) && !remotePage && !(prefs || state?.settings)?.signInLinkOnly) {
+    return signAsk({ agent, state: "where", forUser: o.user, picked: o.proxy });
   }
   if (agent === "codex" && !site && remotePage) site = "device";
   // one on more than one site says which first
@@ -13317,38 +13329,20 @@ function codexWay(sub, device, o) {
 }
 // awayWay: the sign-in kept to its link, for a browser on another computer,
 // as the accounts' "Sign in on another computer…" row starts it. The first
-// account has no such row, so its sign-in offers it too (0xYaCo on X).
-function awayWay(sub) {
-  if (sub.plugin || sub.agent !== "claude" && sub.agent !== "codex") return null;
+// account has no such row, so its sign-in offers it too (0xYaCo on X): a
+// button of the row before anything opens (cls "text"), else a link.
+const awayOf = (sub) => sub && !sub.plugin && (sub.agent === "claude" || sub.agent === "codex");
+function awayWay(sub, cls = "link") {
+  if (!awayOf(sub)) return null;
   const flow = signing;
-  const b = el("button", "link another-computer", t("Sign in on another computer…"));
+  const b = el("button", cls + " another-computer", t("Sign in on another computer…"));
   b.onclick = () => startSignIn(sub.agent, true, flow.site, { user: flow.forUser, proxy: flow.picked, linkOnly: 1 });
   return b;
 }
 function renderSigning(sub) {
   const box = el("div", "signing" + (signing.state === "failed" ? " failed" : ""));
   const tt = el("span", "tt");
-  if (signing.state === "risk") {
-    box.append(el("span", "mark", "!"));
-    tt.append(el("span", "n", t("{name} accounts can be suspended", { name: sub.name })));
-    if (sub.hint) tt.append(el("span", "s", t(sub.hint)));
-    tt.append(el("span", "s", t(sub.riskNote || AGY_RISK)));
-    const away = awayWay(sub);
-    if (away) tt.append(el("span", "acts", away));
-    box.append(tt);
-    const go = el("button", "text primary", t("Sign in anyway"));
-    const o = { user: signing.forUser, proxy: signing.picked };
-    go.onclick = () => startSignIn(sub.agent, true, undefined, o);
-    const close = el("button", "text", t("Cancel"));
-    close.onclick = cancelSignIn;
-    if (sub.importable) {
-      const imp = el("button", "text", importSay(sub.agent).instead || t("Import instead…"));
-      imp.title = importSay(sub.agent).from;
-      imp.onclick = () => startImport(sub.agent);
-      box.append(close, imp, go);
-    } else box.append(close, go);
-    return box;
-  }
+  if (signing.state === "risk" || signing.state === "where") return window.chooseSheet(sub);
   if (signing.state === "site") return window.siteSheet(sub);
   if (signing.state === "ghe") return window.copilotGHESheet();
   if (signing.state === "token") return window.claudeTokenSheet();
@@ -15806,6 +15800,7 @@ function renderMove(p) {
       delete moveSaid[p.id];
       draft = null; // the provider changed under it
       renderProviders(); // the editor stays open, turned over, where it was
+      await import("./unmoved.js"); // movedSay
       await movedSay(p);
     } catch (e) {
       moveSaid[p.id] = { state: m.state, why: t("It stays built-in: {error}", { error: moveWhy({ why: e.why, error: e.message }, p) }) };
@@ -15881,18 +15876,6 @@ function doneSaving(b) {
   if (b.dataset.label !== undefined) { b.textContent = b.dataset.label; delete b.dataset.label; }
 }
 
-// a move done: what now runs on the plugin said, the agents read again
-async function movedSay(p) {
-  const now = providers.providers.find((x) => x.id === p.id);
-  const accts = now?.account?.logins?.length || 0, models = (now?.models || []).filter((x) => x.on).length;
-  saidMoved(t("{name} now runs on its plugin — {accounts}, {models}.", {
-    name: p.name,
-    accounts: t(accts === 1 ? "{n} account" : "{n} accounts", { n: accts }),
-    models: t(models === 1 ? "{n} model" : "{n} models", { n: models }),
-  }));
-  state = await api("state");
-  renderAgents();
-}
 // saidMoved says what was done, and which agents it moved off models it
 // took away (a provider switched off or removed, the last account signed
 // out: #200), each to the same model elsewhere or back to its default.
@@ -17726,7 +17709,7 @@ function renderPanelUse() {
 function renderPanelQuota(lazy) {
   const box = $("#panelQuota");
   if (mode !== "panel" || !box) return;
-  const drawn = JSON.stringify([quotas, quotaHistV, quotaLeft, quotaRange, [...panelOptsFolded], state?.settings, locale, panelTab, panelPeek, panelArranging, panelZeroOpen, usageArranging, panelAcctsKey(), Math.floor(Date.now() / 60e3)]);
+  const drawn = JSON.stringify([quotas, quotaHistV, quotaLeft, quotaRange, [...panelOptsFolded], state?.settings, locale, panelTab, panelPeek, panelArranging, panelZeroOpen, window.panelCompact, usageArranging, panelAcctsKey(), Math.floor(Date.now() / 60e3)]);
   if (lazy && renderPanelQuota.drawn === drawn) return;
   renderPanelQuota.drawn = drawn;
   const subs = byUsageOrder(keyCards(quotas || []).filter((q) => q.balance || q.error || q.windows?.length));
@@ -17741,6 +17724,9 @@ function renderPanelQuota(lazy) {
   box.hidden = none;
   // a row held in the arranging: drawn when it's let go
   if (usageArranging && box.querySelector(".pq-arow")) { usageRenderPending = true; return; }
+  // its cards are panelcompact.js's (Minimal, the foot's pill): drawn once
+  // it is in, in full should it fail to load
+  if (!window.panelCard) return void import("./panelcompact.js").catch((e) => { statusErr(e); window.panelCard = panelQuotaCard; }).then(() => renderPanelQuota());
   const view = box.closest(".view"), keep = view?.scrollTop;
   // a card's own refresh keeps the keyboard's focus through the redraw
   const focused = document.activeElement?.matches?.("#panelQuota .quota-refresh")
@@ -17824,7 +17810,7 @@ function renderPanelQuota(lazy) {
     // the accounts in full; none of them, the one in sight; folded, none
     const shut = all && quotaAllFolded(qs[0].provider);
     const full = qs.length > 1 ? qs.filter((q) => usageAcctOpen(q, qs)) : qs;
-    if (!shut) for (const q of full.length ? full : [usageShown(qs)]) g.append(panelQuotaCard(q, first && sameUser(q.user, first.user)));
+    if (!shut) for (const q of full.length ? full : [usageShown(qs)]) g.append(panelCard(q, first && sameUser(q.user, first.user)));
     if (qs.length > 1 && !shut) g.append(usageMore(qs, "pq-more"));
     box.append(g);
   }
@@ -17835,6 +17821,7 @@ function renderPanelQuota(lazy) {
   arrange.title = t("Choose which subscriptions this tab shows, and their order");
   arrange.onclick = () => import("./panelarrange.js").then(() => { panelArranging = true; panelPeek = ""; renderPanelQuota(); $("#panelQuota .pq-arow .pq-ahandle")?.focus(NO_SCROLL); }, statusErr);
   foot.append(arrange);
+  if (window.compactToggle) foot.append(compactToggle());
   if (atZero) {
     const z = el("button", "pq-more pq-zero", panelZeroOpen ? t("Fold the ones at 0") : t("{n} at 0", { n: atZero }));
     z.type = "button";
@@ -20750,15 +20737,6 @@ function tick(label, on) {
   return [l, c];
 }
 
-function syncBar(ed, err, ...tools) {
-  const bar = el("div", "bar");
-  bar.append(...tools);
-  const error = el("div", "editor-error", "");
-  error.setAttribute("role", "alert");
-  ed.append(error, bar);
-  return (msg) => { ed.querySelector(".editor-error").textContent = msg || ""; };
-}
-
 // trayCardID names a Usage page card as settings.TrayUsage does: its
 // provider, and the account when there is one.
 const trayCardID = (q) => q.user ? q.provider + "|" + q.user : q.provider;
@@ -21913,7 +21891,7 @@ const REPLY_MODELS = [
 function replyModelRow(s, keep) {
   const r = el("div", "row pref"), who = el("div", "who"), val = el("div", "val"), n = t("Model name in replies");
   r.id = "replyModelRow";
-  who.append(el("div", "name", n), el("div", "sub", t("What a reply's model says when the request went out under another name than the agent asked for. The X-Magpie-Model header names the member to every agent, and a request's X-Magpie-Response-Model (asked, member or vendor) picks for itself")));
+  who.append(el("div", "name", n), el("div", "sub", t("What a reply's model says when the request went out under another name than the agent asked for. The X-Magpie-Model header names the member to an agent on this computer, not to a caller with a gateway key or on another computer, and a request's X-Magpie-Response-Model (asked, member or vendor) picks for itself")));
   const cur = REPLY_MODELS.find(([v]) => v === (s.replyModel || "")) || REPLY_MODELS[0], b = el("button", "sess-pick reply-model");
   b.type = "button";
   b.title = n;
@@ -23763,9 +23741,14 @@ function wag() {
 document.querySelector(".brand")?.addEventListener("mouseenter", wag);
 setTimeout(wag, 250);
 
-// magpie web on a phone, or a browser as narrow: the tabs are a bar at the foot
-function phoneWeb() { return document.body.classList.contains("web") && matchMedia("(max-width: 760px), (pointer: coarse) and (max-width: 1024px)").matches; }
-matchMedia("(max-width: 760px), (pointer: coarse) and (max-width: 1024px)").addEventListener?.("change", () => { layoutNav(); fitTop(); });
+// magpie web on a phone, or a browser as narrow: the tabs are a bar at the
+// foot. A phone on its side keeps it, as an iPhone app does; a tablet,
+// upright or not, has the sidebar's room (tabletQuery; gaubeebangeel on X:
+// an iPad held upright had a phone's tab bar). app.css and phonetabs.js
+// ask the same.
+var PHONE_NAV = "(max-width: 760px), (pointer: coarse) and (max-width: 1024px) and (max-height: 500px)";
+function phoneWeb() { return document.body.classList.contains("web") && matchMedia(PHONE_NAV).matches; }
+matchMedia(PHONE_NAV).addEventListener?.("change", () => { layoutNav(); fitTop(); });
 
 // A narrow window has no room for the whole header: the name goes, leaving
 // the magpie, and Update becomes its arrow; narrower still, the tabs stop
@@ -23828,11 +23811,15 @@ function markNav(v) {
 // sidebar does. It is the same #nav, moved between the two.
 var SIDE_AT = 1024;
 var sideQuery = matchMedia(`(min-width: ${SIDE_AT}px)`);
+// magpie web on a touch screen wider than a phone (an iPad upright is 768
+// to 834): the sidebar, where it had a phone's tab bar
+var tabletQuery = matchMedia("(pointer: coarse) and (min-width: 761px)");
+function sideFits() { return sideQuery.matches || (document.body.classList.contains("web") && tabletQuery.matches); }
 function sideNav() { return document.body.classList.contains("side-nav"); }
 // the reader's own layout, picked with the title bar's button
 // (toggleSideNav) and kept for the window as a Mac app keeps its sidebar
 // shown or hidden: "side" or "top" at every width, the sidebar narrower in a
-// narrow window (app.css); none picked, the sidebar from SIDE_AT
+// narrow window (app.css); none picked, the sidebar from SIDE_AT (sideFits)
 var navPick = "";
 try { navPick = localStorage.getItem("magpie.navLayout") || ""; } catch { /* by the width, then */ }
 if (navPick !== "side" && navPick !== "top") navPick = "";
@@ -23840,7 +23827,7 @@ function layoutNav() {
   if (mode !== "window") return;
   // magpie web on a phone has its own tab bar (phonetabs.js) and no title bar
   if (phoneWeb()) import("./phonetabs.js").catch(() => {});
-  const on = !phoneWeb() && (navPick ? navPick === "side" : sideQuery.matches);
+  const on = !phoneWeb() && (navPick ? navPick === "side" : sideFits());
   if (layoutNav.done && on === sideNav()) {
     // the button goes with the phone's layout all the same
     const was = $("#sideToggle").hidden;
@@ -24314,6 +24301,7 @@ function renderSideGw(g) {
 if (mode === "window") {
   $("#sideGw").onclick = () => { show("gateway"); $("#sideGw").blur(); };
   sideQuery.addEventListener?.("change", layoutNav);
+  tabletQuery.addEventListener?.("change", layoutNav);
   layoutNav();
   $("#sideToggle").onclick = toggleSideNav;
   sideDrag($("#sideEdge"));

@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -43,7 +44,7 @@ func TestModelsOffRule(t *testing.T) {
 		// named for Opus, bound to nothing: the name says nothing
 		{"a window named for a model, not bound to it", []QuotaWindow{{Name: "7 days Opus"}}, 0, nil, false},
 	} {
-		got := modelsOff(c.ws, c.ws[c.at], all, func(m string) bool { return slices.Contains(c.serves, m) })
+		got := modelsOff(c.ws, c.ws[c.at], all, func(m string) bool { return slices.Contains(c.serves, m) }, localIDs{})
 		if got != c.off {
 			t.Errorf("%s: off %v, want %v", c.why, got, c.off)
 		}
@@ -99,5 +100,122 @@ func TestWithModelsOffByAccount(t *testing.T) {
 	}
 	if len(qs[0].Windows) != 3 {
 		t.Fatalf("ModelsShown wrote the cached card: %+v", qs[0].Windows)
+	}
+}
+
+// FakeshadowzZ on X: Devin's day and week count every model but its free
+// ones (a plugin's notModels), and an account that serves only free ones
+// had both marked, so its one card went from the tray panel, the Overview
+// and the menu bar, and the panel's Arrange called it hidden with a Show
+// that did nothing. The marks never take a provider away: a provider whose
+// every card would be left with nothing is drawn whole, while an account
+// beside another of its provider that still shows goes as before (Axel
+// Burks), and so does one beside a card with a balance or an error.
+func TestWithModelsOffKeepsTheProvider(t *testing.T) {
+	foldHome(t)
+	ms := []string{"swe-1.5", "claude-sonnet-4.6", "gpt-5.3"}
+	free := []string{"swe-1.5"}
+	// solo stands for Devin, whose id a test can't take
+	solo := Provider{ID: "solo", Name: "Solo", Key: "d1", KeyName: "me", Chat: "https://solo.example.com/v1", Models: ms,
+		AccountModels: map[string][]string{keyID("d1"): free}}
+	pair := Provider{ID: "pair", Name: "Pair", Key: "p1", KeyName: "one", Chat: "https://pair.example.com/v1", Models: ms,
+		Keys:          []KeyAccount{{Name: "two", Key: "p2"}},
+		AccountModels: map[string][]string{keyID("p1"): free}}
+	bal := Provider{ID: "bal", Name: "Bal", Key: "b1", KeyName: "one", Chat: "https://bal.example.com/v1", Models: ms,
+		Keys:          []KeyAccount{{Name: "two", Key: "b2"}},
+		AccountModels: map[string][]string{keyID("b1"): free, keyID("b2"): free}}
+	saveAll(t, solo, pair, bal)
+	paid := func() []QuotaWindow {
+		var ws []QuotaWindow
+		for _, n := range []string{"1 day", "7 days"} {
+			w := QuotaWindow{Name: n}
+			w.matches, w.models, w.notModels = windowMatches(nil, free)
+			ws = append(ws, w)
+		}
+		return ws
+	}
+	qs := []SubscriptionQuota{
+		{Provider: "solo", Windows: paid()},
+		{Provider: "pair", User: "one", Windows: paid()},
+		{Provider: "pair", User: "two", Windows: paid()},
+		{Provider: "bal", User: "one", Windows: paid()},
+		{Provider: "bal", User: "two", Balance: "$3.00"},
+	}
+	off := func(q SubscriptionQuota) (n int) {
+		for _, w := range q.Windows {
+			if w.ModelsOff {
+				n++
+			}
+		}
+		return n
+	}
+	out := WithModelsOff(qs)
+	for i, want := range []int{0, 2, 0, 2, 0} {
+		if got := off(out[i]); got != want {
+			t.Errorf("card %d (%s %q): %d windows off, want %d", i, out[i].Provider, out[i].User, got, want)
+		}
+	}
+	var shown []string
+	for _, q := range ModelsShown(qs) {
+		shown = append(shown, fmt.Sprintf("%s %q %d", q.Provider, q.User, len(q.Windows)))
+	}
+	if want := []string{`solo "" 2`, `pair "two" 2`, `bal "two" 0`}; !slices.Equal(shown, want) {
+		t.Errorf("the menu bar's cards (provider, account, windows): %q, want %q", shown, want)
+	}
+	for _, q := range qs {
+		if off(q) != 0 {
+			t.Fatalf("the cached cards were written: %s %q", q.Provider, q.User)
+		}
+	}
+}
+
+// Axel Burks on Discord: a model listed by an id of the user's
+// (SetModelID: the plugin's openrouter-4o listed as claude-opus-5.5) is
+// checked on an account whose week the plugin binds to its own ids. The
+// week counts it, so it stays on that account's card; read by the listed
+// id alone it counted only openrouter-max, unchecked, and went. A quota
+// group picked from the list binds the listed id, and holds as before.
+func TestModelsOffReadsAModelByItsOwnID(t *testing.T) {
+	foldHome(t)
+	relay := Provider{ID: "relay", Name: "Relay", Key: "k1", KeyName: "one", Chat: "https://relay.example.com/v1",
+		Models: []string{"openrouter-4o", "openrouter-mini", "openrouter-max"},
+		Keys:   []KeyAccount{{Name: "two", Key: "k2"}},
+		AccountModels: map[string][]string{
+			keyID("k1"): {"openrouter-4o"},
+			keyID("k2"): {"openrouter-mini"},
+		}}
+	saveAll(t, relay)
+	if _, _, err := SetModelID("relay/openrouter-4o", "claude-opus-5.5"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := Find("relay"); err != nil || !slices.Contains(p.AccountModels[keyID("k1")], "claude-opus-5.5") {
+		t.Fatalf("key one's list after SetModelID: %v (%v)", p.AccountModels, err)
+	}
+	windows := func() []QuotaWindow {
+		week := QuotaWindow{Name: "Week"}
+		week.matches, week.models, week.notModels = windowMatches([]string{"openrouter-4o", "openrouter-max"}, nil)
+		// a quota group's, as quotaGroupWindow binds it
+		g := QuotaWindow{Name: "Opus"}
+		g.matches, g.models, g.notModels = windowMatches([]string{"claude-opus-5.5"}, nil)
+		return []QuotaWindow{{Name: "5 hours"}, week, g}
+	}
+	qs := []SubscriptionQuota{
+		{Provider: "relay", User: "one", Windows: windows()},
+		{Provider: "relay", User: "two", Windows: windows()},
+	}
+	out := WithModelsOff(qs)
+	for i, want := range [][]string{nil, {"Week", "Opus"}} {
+		var got []string
+		for _, w := range out[i].Windows {
+			if w.ModelsOff {
+				got = append(got, w.Name)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("key %q: off %v, want %v", out[i].User, got, want)
+		}
+	}
+	if ws := ModelsShown(qs)[0].Windows; len(ws) != 3 {
+		t.Errorf("the menu bar's card of key one: %+v, want 5 hours, Week and Opus", ws)
 	}
 }

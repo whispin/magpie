@@ -1673,14 +1673,17 @@ function withoutHiddenRows(q) {
 // Discord), on the Overview and in the tray panel alone. Unlike a row the
 // user hid, these go even when none is left, and a card left with no row
 // and no balance goes with them (modelsAllOff): the account serves none of
-// what they count.
+// what they count. Never a provider's every card: the server leaves those
+// unmarked (keepEachProvider). The windows gone stay with it
+// (modelsOffWindows), for a provider's accounts together to know who else
+// has them (mergeQuotas).
 const modelsAllOff = (q) => !q.error && !q.balance && q.windows?.length > 0 && q.windows.every((w) => w.modelsOff);
 function withoutModelsOff(q) {
   if (!q.windows?.some((w) => w.modelsOff)) return q;
   const ws = q.windows.filter((w) => !w.modelsOff);
   // a window's credits a day go with it, as with a row hidden
   const pools = [q.daily, ...(q.moreDaily || [])].filter((d) => d && (ws.some((w) => w.name === d.window) || !q.windows.some((w) => w.name === d.window)));
-  return { ...q, windows: ws, daily: pools[0], moreDaily: pools.slice(1) };
+  return { ...q, windows: ws, modelsOffWindows: q.windows.filter((w) => w.modelsOff), daily: pools[0], moreDaily: pools.slice(1) };
 }
 // hiddenRowList: the rows the Overview leaves out, one a provider and group,
 // those of a card with every row named showing again excepted
@@ -3271,9 +3274,8 @@ function ledStyle(host) {
 
 // The chart as lines (drawLedColumns' box.drawn): the columns drawn on its
 // axis are taken away and each one told apart becomes a line through its
-// points. Tokens, cost and requests stay stacked, each line where its part
-// of the column ended, with its band softly filled under it, so the top
-// line is the total as the column's top was; speeds don't add up, so each
+// points. Tokens, cost and requests use each series' own value, with its
+// band softly filled down to zero; speeds don't add up, so each
 // model's line is at its own speed, broken where it had none, over the
 // point's own speed dashed, and so is a first token's wait. The tooltip, the hover, a day's pick and the
 // ranking's emphasis are drawLedColumns' own, over the same slots.
@@ -3310,7 +3312,7 @@ function ledLines(g, Y, x0, slot, segs) {
   const { top, list } = ledCategories(l.chartBy ? { by: l.chartBy } : l, split, metric, true);
   const X = (i) => x0 + slot * i, dot = slot >= 12 ? 4.5 : 3;
   const at = (i, v) => [X(i), Y(v)];
-  // stacked, each one goes under those before it, so a band never covers
+  // each one goes under those before it, so a band never covers
   // the line under it
   let head = null;
   const totals = pts.map((p) => ledValue(metric, p));
@@ -3344,14 +3346,11 @@ function ledLines(g, Y, x0, slot, segs) {
     for (const c of [...top, ...rest.values()]) series(c.id, c.color, pts.map((p) => ledPart(metric, p.by?.[split]?.[c.id] || {}) || null));
     return;
   }
-  // from the bottom up: each one's part on what is under it, "Other" last
-  let under = pts.map(() => 0);
+  const under = pts.map(() => 0);
   const parts = top.map((c) => [c.id, c.color, pts.map((p) => ledPart(metric, p.by?.[split]?.[c.id] || {}))]);
   parts.push(["\0other", "var(--faint)", pts.map((p, i) => Math.max(0, totals[i] - parts.reduce((a, x) => a + x[2][i], 0)))]);
   for (const [key, color, vs] of parts) {
-    const over = under.map((u, i) => u + vs[i]);
-    if (vs.some((v) => v > 0)) series(key, color, over, under);
-    under = over;
+    if (vs.some((v) => v > 0)) series(key, color, vs, under);
   }
 }
 
@@ -6119,14 +6118,17 @@ if (mode === "window" && params.get("view") === "usage") {
 // a plan hidden leaves its balance and a balance hidden leaves its plan's
 // card without it, and their hidden rows gone, but for what peek asks for;
 // gone says whether this page hides a vendor's every card, which the
-// panel's Arrange calls hidden, for list as read or as keyCards puts it;
+// panel's Arrange calls hidden, for list as read or as keyCards puts it
+// (never one it has no card of);
 // away is the vendors the panel leaves out, those and the ones its own
 // Arrange hid (hidden). Here, not in the core, as page.js is in every
 // window.
 function panelPageCut(list, peek = () => false, hidden = new Set()) {
   const hid = hiddenCards();
   list = sharedBalances((list || []).filter((q) => !modelsAllOff(q))).filter((q) => q.balance || q.error || q.windows?.length);
-  const gone = (p) => list.every((q) => q.provider !== p || cardHideKeys(q).every((k) => hid.has(k)));
+  // only what this page hid: a vendor left with no card for another reason
+  // isn't, as Show could bring nothing back (FakeshadowzZ on X)
+  const gone = (p) => list.some((q) => q.provider === p) && list.every((q) => q.provider !== p || cardHideKeys(q).every((k) => hid.has(k)));
   const kept = list.filter((q) => !hid.has(cardHideKey(q)) || peek(q));
   const cards = byUsageOrder(keyCards(kept)).map(withoutHiddenRows);
   const peeked = (p) => list.some((q) => q.provider === p && peek(q));
