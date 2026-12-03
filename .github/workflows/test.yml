@@ -25,7 +25,11 @@ jobs:
       actions: write
     strategy:
       fail-fast: false
-      # macOS runs in four parts at once: the packages but the gateway in
+      # macOS is off for now: on 12-03 its runners queued past 15 minutes
+      # twice and were cancelled, none of them running a step. Its entries
+      # stay commented, not deleted, beside the history that shaped them.
+      #
+      # macOS ran in four parts at once: the packages but the gateway in
       # three shares (build/pkg-shards.sh), and the gateway with the race
       # steps. In one job it took ~93 minutes on a 3-core runner, and its
       # Test step met the 75m cap with no test failing (#6903): the cap was
@@ -34,10 +38,10 @@ jobs:
         include:
           - os: ubuntu-latest
           - os: windows-latest
-          - {os: macos-latest, part: '1/3'}
-          - {os: macos-latest, part: '2/3'}
-          - {os: macos-latest, part: '3/3'}
-          - {os: macos-latest, part: gateway}
+          # - {os: macos-latest, part: '1/3'}
+          # - {os: macos-latest, part: '2/3'}
+          # - {os: macos-latest, part: '3/3'}
+          # - {os: macos-latest, part: gateway}
     runs-on: ${{ matrix.os }}
 
     steps:

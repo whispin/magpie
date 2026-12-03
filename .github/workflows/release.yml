@@ -123,63 +123,69 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  build-darwin:
-    needs: meta
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [arm64, amd64]
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-go@v6.5.0
-        with:
-          go-version-file: go.mod
-
-      - name: Build macOS app bundle, zip, and dmg
-        env:
-          GOOS: darwin
-          GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: '1'
-        run: |
-          set -euo pipefail
-          # macOS runners start with ~14 GB free, and BuildKit, the Go caches
-          # and xcode are most of what isn't. The app bundle is copied for
-          # the dmg, so the bundle, its copy and the compressed image need
-          # their room twice: hdiutil failed with "No space left on device"
-          # on 47090164697 and only passed on its third try.
-          df -h /
-          rm -rf "$RUNNER_TEMP"/* ~/Library/Caches/go-build ~/.cache/go-build ~/Library/Developer/Xcode/DerivedData 2>/dev/null || true
-          df -h /
-          make app VERSION="${{ needs.meta.outputs.version }}"
-          file magpie.app/Contents/MacOS/magpie
-          codesign --force --deep --sign - magpie.app
-          codesign --verify --deep --strict magpie.app
-          mkdir -p dist dmg-stage
-          ditto -c -k --keepParent magpie.app "dist/magpie-darwin-${{ matrix.arch }}.zip"
-          cp -R magpie.app dmg-stage/magpie.app
-          ln -s /Applications dmg-stage/Applications
-          for try in 1 2 3; do
-            if hdiutil create -volname "magpie" -srcfolder dmg-stage -ov -format UDZO "dist/magpie-darwin-${{ matrix.arch }}.dmg"; then
-              break
-            fi
-            [ "$try" -lt 3 ] || exit 1
-            sleep 3
-          done
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: dist-darwin-${{ matrix.arch }}
-          path: |
-            dist/magpie-darwin-${{ matrix.arch }}.zip
-            dist/magpie-darwin-${{ matrix.arch }}.dmg
-          if-no-files-found: error
-          retention-days: 1
+  # macOS builds are off for now: its runners queued past 15 minutes and
+  # were cancelled on 12-03 (47104211190), taking the release with them. The
+  # job stays here, commented, as the way back; re-add build-darwin to
+  # release.needs beside it. macOS users still get pf-serve and magpie from
+  # the earlier releases.
+  #
+  # build-darwin:
+  #   needs: meta
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       arch: [arm64, amd64]
+  #   runs-on: macos-15
+  #   timeout-minutes: 30
+  #   steps:
+  #     - uses: actions/checkout@v5
+  #
+  #     - uses: actions/setup-go@v6.5.0
+  #       with:
+  #         go-version-file: go.mod
+  #
+  #     - name: Build macOS app bundle, zip, and dmg
+  #       env:
+  #         GOOS: darwin
+  #         GOARCH: ${{ matrix.arch }}
+  #         CGO_ENABLED: '1'
+  #       run: |
+  #         set -euo pipefail
+  #         # macOS runners start with ~14 GB free, and BuildKit, the Go caches
+  #         # and xcode are most of what isn't. The app bundle is copied for
+  #         # the dmg, so the bundle, its copy and the compressed image need
+  #         # their room twice: hdiutil failed with "No space left on device"
+  #         # on 47090164697 and only passed on its third try.
+  #         df -h /
+  #         rm -rf "$RUNNER_TEMP"/* ~/Library/Caches/go-build ~/.cache/go-build ~/Library/Developer/Xcode/DerivedData 2>/dev/null || true
+  #         df -h /
+  #         make app VERSION="${{ needs.meta.outputs.version }}"
+  #         file magpie.app/Contents/MacOS/magpie
+  #         codesign --force --deep --sign - magpie.app
+  #         codesign --verify --deep --strict magpie.app
+  #         mkdir -p dist dmg-stage
+  #         ditto -c -k --keepParent magpie.app "dist/magpie-darwin-${{ matrix.arch }}.zip"
+  #         cp -R magpie.app dmg-stage/magpie.app
+  #         ln -s /Applications dmg-stage/Applications
+  #         for try in 1 2 3; do
+  #           if hdiutil create -volname "magpie" -srcfolder dmg-stage -ov -format UDZO "dist/magpie-darwin-${{ matrix.arch }}.dmg"; then
+  #             break
+  #           fi
+  #           [ "$try" -lt 3 ] || exit 1
+  #           sleep 3
+  #         done
+  #
+  #     - uses: actions/upload-artifact@v6
+  #       with:
+  #         name: dist-darwin-${{ matrix.arch }}
+  #         path: |
+  #           dist/magpie-darwin-${{ matrix.arch }}.zip
+  #           dist/magpie-darwin-${{ matrix.arch }}.dmg
+  #         if-no-files-found: error
+  #         retention-days: 1
 
   release:
-    needs: [meta, build-windows, build-linux, build-linux-cli, build-darwin]
+    needs: [meta, build-windows, build-linux, build-linux-cli]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

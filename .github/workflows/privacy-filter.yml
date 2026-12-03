@@ -22,8 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: darwin-arm64, os: macos-15 }
-          - { target: darwin-amd64, os: macos-15 }
+          # macOS builds are off for now, with Release's build-darwin: the
+          # runners queued past 15 minutes and were cancelled on 12-03.
+          # internal/pii's serveSHA still pins pf-v4's darwin zips, which
+          # stay on that release.
+          # - { target: darwin-arm64, os: macos-15 }
+          # - { target: darwin-amd64, os: macos-15 }
           # the oldest glibc a runner has, so the program runs on older systems too
           - { target: linux-amd64, os: ubuntu-22.04 }
           - { target: linux-arm64, os: ubuntu-22.04-arm }
@@ -31,9 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - name: tools (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja
+      # brew install ninja was here for the macOS targets, off with them
       - name: tools (Linux)
         # no glslc in Ubuntu 22.04: build.sh takes LunarG's
         if: startsWith(matrix.target, 'linux')
