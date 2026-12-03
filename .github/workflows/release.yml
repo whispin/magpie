@@ -32,14 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6.5.0
         with:
           go-version-file: go.mod
 
       - name: Build Windows desktop binaries
         run: make release-windows VERSION="${{ needs.meta.outputs.version }}"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-windows-desktop
           path: dist/magpie-windows-*.exe
@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6.5.0
         with:
           go-version-file: go.mod
 
@@ -71,7 +71,7 @@ jobs:
       - name: Build Linux desktop binary
         run: make release-linux VERSION="${{ needs.meta.outputs.version }}"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-linux-${{ matrix.arch }}
           path: dist/magpie-linux-${{ matrix.arch }}
@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6.5.0
         with:
           go-version-file: go.mod
 
@@ -116,7 +116,7 @@ jobs:
           # reported a version, not the loader's "Exec format error"
           "$out" version
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-linux-cli-${{ matrix.goarch }}
           path: dist/magpie-cli-${{ matrix.goos }}-${{ matrix.goarch }}
@@ -134,7 +134,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6.5.0
         with:
           go-version-file: go.mod
 
@@ -169,7 +169,7 @@ jobs:
             sleep 3
           done
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-darwin-${{ matrix.arch }}
           path: |
@@ -188,7 +188,7 @@ jobs:
       TAG: ${{ needs.meta.outputs.tag }}
       VERSION: ${{ needs.meta.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true

@@ -61,7 +61,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title > pr-info/title.txt
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > pr-info/body.txt
       - if: steps.detect.outputs.ui == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: pr-info
           path: pr-info
@@ -92,11 +92,11 @@ jobs:
           path: pr
           persist-credentials: false
           allow-unsafe-pr-checkout: true
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
           name: pr-info
           path: pr-info
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6.5.0
         with:
           go-version-file: pr/go.mod
           cache: false
@@ -117,7 +117,7 @@ jobs:
           PR_BODY_FILE: ${{ github.workspace }}/pr-info/body.txt
         run: PR_TITLE="$(cat pr-info/title.txt)" ci/.github/ui-preview/run.sh pr out
       - if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: ui-preview
           path: out
@@ -137,7 +137,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/ui-preview
           persist-credentials: false
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v7
         continue-on-error: true
         with:
           name: ui-preview
