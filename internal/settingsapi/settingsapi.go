@@ -341,10 +341,12 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	in.Wallpaper, in.WallpaperShow = cur.Wallpaper, cur.WallpaperShow // set on their own (appearance/wallpaper)
 	in.LAN, in.LANKey = cur.LAN, cur.LANKey
 	in.LANKeyID = cur.LANKeyID
-	// Telegram, Discord and Pushover have their own route (alert-channels); the page never sees their credentials
+	// Telegram, Discord, Pushover, DingTalk and ServerChan have their own
+	// route (alert-channels); the page never sees their credentials
 	in.TelegramToken, in.TelegramChat, in.DiscordWebhook = cur.TelegramToken, cur.TelegramChat, cur.DiscordWebhook
 	in.TelegramAPI = cur.TelegramAPI
 	in.PushoverToken, in.PushoverUser = cur.PushoverToken, cur.PushoverUser
+	in.DingTalkWebhook, in.DingTalkSecret, in.ServerChanKey = cur.DingTalkWebhook, cur.DingTalkSecret, cur.ServerChanKey
 
 	in.Port = cur.Port                           // set on its own (port), which moves the gateway
 	in.CORSOrigins = cur.CORSOrigins             // set on its own (cors)
@@ -403,7 +405,7 @@ func Merge(body []byte, cur settings.Settings, web bool) (settings.Settings, err
 	// and the providers its Overview shows inside another's card, set there
 	in.UsageBound = cur.UsageBound
 	// how agents' lists name models, set on its own for the agents to be told
-	in.PlainNames, in.PlainOwnNames = cur.PlainNames, cur.PlainOwnNames
+	in.PlainNames, in.PlainOwnNames, in.IDNames = cur.PlainNames, cur.PlainOwnNames, cur.IDNames
 	in.AgentSuffix = cur.AgentSuffix   // and each agent's own (agent-suffix)
 	in.BareModelIDs = cur.BareModelIDs // set on its own (bare-ids)
 	in.BareModelIDsOnly = cur.BareModelIDsOnly

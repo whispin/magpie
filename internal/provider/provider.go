@@ -610,6 +610,12 @@ type Provider struct {
 	// that ticks a key's own list for it (key_models_refresh.go) leaves
 	// these as the user set them.
 	AccountModelsAll map[string]bool `json:"accountModelsAll,omitempty"`
+	// AccountModelsSeen is, for each account or key in AccountModels, the
+	// models the provider listed when the user saved that list: what its
+	// picker offered. A model in neither is one the vendor added since,
+	// which the list never left out on purpose (see AccountServes). A list
+	// saved before it was kept has none, and is read by release date.
+	AccountModelsSeen map[string][]string `json:"accountModelsSeen,omitempty"`
 	// AccountCaps is, for a subscription, the share (1–99) of its usage
 	// windows each account the user capped is used to at most, by its name
 	// in lower case: past it, routing takes the account for used up until
@@ -901,6 +907,10 @@ type file struct {
 	// successor's API magpie put beside them once (carrySearch), so one
 	// the user removes after that stays removed.
 	SearchesCarried []string `json:"searchesCarried,omitempty"`
+	// QuietSearchesDropped: the search APIs of a provider that acts only
+	// when asked that magpie had put on the list itself were taken off,
+	// once (dropQuietSearches); one the user adds after stays.
+	QuietSearchesDropped bool `json:"quietSearchesDropped,omitempty"`
 	// NoAutoGroups: the user turned off the groups magpie finds on its
 	// own (SetAutoGroups); the groups they made or changed stay.
 	NoAutoGroups bool `json:"noAutoGroups,omitempty"`
@@ -1190,6 +1200,13 @@ func (p Provider) clone() Provider {
 		}
 		p.AccountModels = m
 	}
+	if p.AccountModelsSeen != nil {
+		m := make(map[string][]string, len(p.AccountModelsSeen))
+		for k, v := range p.AccountModelsSeen {
+			m[k] = slices.Clone(v)
+		}
+		p.AccountModelsSeen = m
+	}
 	p.RateWindows = slices.Clone(p.RateWindows)
 	p.Addresses = slices.Clone(p.Addresses)
 	p.HiddenDrawers = slices.Clone(p.HiddenDrawers)
@@ -1235,6 +1252,11 @@ func allProviders() []Provider {
 	// the kept list is every build's: a list of this build's own, which
 	// the accounts are added to and ordered
 	out, picks := slices.Clone(own.own), own.picks
+	if own.timed {
+		// a key whose timed stop is over is on again for every reader at
+		// once, before the next write keeps it so (key_off_until.go)
+		wakeKeysDue(out, offClock())
+	}
 	for _, a := range Accounts() {
 		if _, taken := find(out, a.ID); taken || picks[a.ID].Hidden {
 			continue
@@ -1257,6 +1279,9 @@ type ownFile struct {
 	own   []Provider
 	picks map[string]Provider
 	order []string
+	// timed: a key of own is off for a while (keysTimed), so a build
+	// looks for one whose time is up
+	timed bool
 }
 
 // ownStored is ownOf the file, parsed and normalized once until the file
@@ -1271,7 +1296,7 @@ func ownStored() ownFile {
 	if err != nil {
 		f := load()
 		own, picks := ownOf(f)
-		return ownFile{own, picks, f.Order}
+		return ownFile{own, picks, f.Order, keysTimed(own)}
 	}
 	return f
 }
@@ -1282,7 +1307,7 @@ func parseOwn(b []byte) (ownFile, error) {
 		return ownFile{}, err
 	}
 	own, picks := ownOf(f)
-	return ownFile{own, picks, f.Order}, nil
+	return ownFile{own, picks, f.Order, keysTimed(own)}, nil
 }
 
 // ownOf is f's providers of the user's own, and the model picks it keeps
@@ -1331,7 +1356,7 @@ func accountSettings(a, pk Provider) Provider {
 	// Send requests unmasked, the user's for a subscription and a
 	// plugin's provider too (isee1_1 on Discord)
 	a.Unredacted = pk.Unredacted
-	a.Proxy, a.AccountProxies, a.AccountModels, a.AccountModelsAll = pk.Proxy, pk.AccountProxies, pk.AccountModels, pk.AccountModelsAll
+	a.Proxy, a.AccountProxies, a.AccountModels, a.AccountModelsAll, a.AccountModelsSeen = pk.Proxy, pk.AccountProxies, pk.AccountModels, pk.AccountModelsAll, pk.AccountModelsSeen
 	a.AccountCaps, a.AccountWindowCaps, a.AccountWindowAmounts = pk.AccountCaps, pk.AccountWindowCaps, pk.AccountWindowAmounts
 	a.CapStop, a.CapCareful = pk.CapStop, pk.CapCareful
 	a.UseFirst = pk.UseFirst
@@ -2218,6 +2243,7 @@ func normalize(p Provider) Provider {
 	p.AccountProxies = normalAccountProxies(p.AccountProxies)
 	p.AccountModels = normalAccountModels(p.AccountModels)
 	p.AccountModelsAll = normalModelsAll(p.AccountModelsAll, p.AccountModels)
+	p.AccountModelsSeen = normalModelsSeen(p.AccountModelsSeen, p.AccountModels)
 	p.AccountCaps = normalAccountCaps(p.AccountCaps)
 	p.AccountWindowCaps = normalWindowCaps(p.AccountWindowCaps)
 	p.AccountWindowAmounts = normalWindowAmounts(p.AccountWindowAmounts)
@@ -2378,6 +2404,9 @@ func normalize(p Provider) Provider {
 	if p.Responses == "" && strings.HasSuffix(p.Chat, "/openai/v1") && p.IsBedrock() {
 		p.Responses = p.Chat
 	}
+	// and a Mistral provider saved before the preset had its Responses
+	// API, where its chat completions are (mistral_responses.go)
+	p.mistralResponsesFilled()
 	// Azure OpenAI's resource, however its endpoint was pasted, is asked
 	// on its v1 API, chat completions and Responses both (azure.go)
 	p.azureEndpoints()
@@ -2561,6 +2590,10 @@ func (p Provider) Base(proto Protocol) string {
 	case Responses:
 		if p.Account != nil {
 			return p.Responses
+		}
+		// Mistral's, for a Studio key alone (mistral_responses.go)
+		if p.mistralResponsesHeld() {
+			return ""
 		}
 		return openAIBase(p.Responses)
 	case Anthropic:

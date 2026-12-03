@@ -275,10 +275,13 @@ func TestGitHubTokenBackup(t *testing.T) {
 func TestAlertChannelSecretsBackup(t *testing.T) {
 	home(t)
 	// a Telegram bot's token and a Discord webhook (gandli on X),
-	// the chat a bot writes to, and Pushover's token and user key (VersunPan on X)
+	// the chat a bot writes to, Pushover's token and user key (VersunPan on X),
+	// and a DingTalk robot's webhook and secret and a ServerChan SendKey
+	// (yingxianyu on X)
 	local := settings.Settings{Theme: "dark",
 		TelegramToken: "1:tg_local_token", TelegramChat: "12345", DiscordWebhook: "https://discord.com/api/webhooks/1/dc_local_hook",
-		PushoverToken: "aPoLocalTokenForTests000000001", PushoverUser: "uPoLocalUserKeyForTests0000001"}
+		PushoverToken: "aPoLocalTokenForTests000000001", PushoverUser: "uPoLocalUserKeyForTests0000001",
+		DingTalkWebhook: "https://oapi.dingtalk.com/robot/send?access_token=dtLocalToken", DingTalkSecret: "SECdtLocalSecret", ServerChanKey: "SCT1TscLocalKey"}
 	if err := settings.Save(local); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +292,7 @@ func TestAlertChannelSecretsBackup(t *testing.T) {
 		}
 		data, _ := Seal(b, "pw")
 		got := string(mustOpen(t, data))
-		for _, secret := range []string{"tg_local_token", "dc_local_hook", "aPoLocalToken", "uPoLocalUserKey"} {
+		for _, secret := range []string{"tg_local_token", "dc_local_hook", "aPoLocalToken", "uPoLocalUserKey", "dtLocalToken", "SECdtLocalSecret", "SCT1TscLocalKey"} {
 			if strings.Contains(got, secret) != keys {
 				t.Fatalf("keys %v: %s is in the backup: %v", keys, secret, !keys)
 			}
@@ -303,6 +306,7 @@ func TestAlertChannelSecretsBackup(t *testing.T) {
 		if keys {
 			incoming.TelegramToken, incoming.TelegramChat, incoming.DiscordWebhook = "2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming"
 			incoming.PushoverToken, incoming.PushoverUser = "aPoIncomingTokenForTests000001", "uPoIncomingUserKeyForTests0001"
+			incoming.DingTalkWebhook, incoming.DingTalkSecret, incoming.ServerChanKey = "https://oapi.dingtalk.com/robot/send?access_token=dtIncoming", "SECdtIncoming", "SCT2TscIncoming"
 		}
 		if err := settings.Save(local); err != nil {
 			t.Fatal(err)
@@ -310,10 +314,11 @@ func TestAlertChannelSecretsBackup(t *testing.T) {
 		if _, err := Restore(Bundle{Version: 1, Keys: keys, Settings: &incoming}, Parts{Settings: true}); err != nil {
 			t.Fatal(err)
 		}
-		want := map[bool][5]string{false: {local.TelegramToken, local.TelegramChat, local.DiscordWebhook, local.PushoverToken, local.PushoverUser},
-			true: {"2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming", incoming.PushoverToken, incoming.PushoverUser}}[keys]
-		if got := settings.Load(); [5]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser} != want {
-			t.Errorf("keys %v: restored %q, want %q", keys, [5]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser}, want)
+		want := map[bool][8]string{false: {local.TelegramToken, local.TelegramChat, local.DiscordWebhook, local.PushoverToken, local.PushoverUser, local.DingTalkWebhook, local.DingTalkSecret, local.ServerChanKey},
+			true: {"2:tg_incoming", "678", "https://discord.com/api/webhooks/2/dc_incoming", incoming.PushoverToken, incoming.PushoverUser, incoming.DingTalkWebhook, incoming.DingTalkSecret, incoming.ServerChanKey}}[keys]
+		got := settings.Load()
+		if have := [8]string{got.TelegramToken, got.TelegramChat, got.DiscordWebhook, got.PushoverToken, got.PushoverUser, got.DingTalkWebhook, got.DingTalkSecret, got.ServerChanKey}; have != want {
+			t.Errorf("keys %v: restored %q, want %q", keys, have, want)
 		}
 	}
 }

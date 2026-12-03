@@ -18,6 +18,7 @@ import (
 // freshAfter is no longer said, and the Version row (fresh=1) asks again
 // with automatic updates on; with them off it asks nothing by itself.
 func TestStaleLatestIsNotUpToDate(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	sandboxHome(t)
 	var newest atomic.Value
 	newest.Store("0.1.1402")

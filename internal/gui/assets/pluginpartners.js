@@ -25,6 +25,11 @@ window.pmPartners = function ({ f, all, kindPick, srcPick, onlyNew, entryOf, kin
   sec.append(h, box);
   const fresh = list.filter((pa) => !seen.has(pa.id));
   for (const pa of fresh) seen.add(pa.id);
+  // shown, they are new no more, and Plugins' dot goes (provider.NoticePartners)
+  if (list.some((pa) => pa.new)) {
+    for (const pa of list) pa.new = false;
+    queueMicrotask(() => window.pluginPartnerDot?.());
+  }
   return sec;
 
   function row(pa, l) {

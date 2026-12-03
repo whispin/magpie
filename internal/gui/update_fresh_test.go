@@ -157,6 +157,7 @@ func postInstall(t *testing.T, w Windows) updateJSON {
 // 0.1.12, not the version the last check found, and Restart to update
 // then goes into it with nothing downloaded again.
 func TestRestartClickTakesTheNewest(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	f := newFreshFeed(t)
 	downloadsOnClick(t)
 	u := freshUpdater(t, true)
@@ -179,6 +180,7 @@ func TestRestartClickTakesTheNewest(t *testing.T) {
 // it has the route say it is checking, and the answer, once in, is
 // downloaded.
 func TestRestartWaitsForTheFeed(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	f := newFreshFeed(t)
 	u := freshUpdater(t, true)
 	oldTicks, oldTick := recheckTicks, recheckTick
@@ -209,6 +211,7 @@ func TestRestartWaitsForTheFeed(t *testing.T) {
 // A magpie that can't replace itself sends a click to the release page:
 // the newest's, not the one an old check found.
 func TestAvailableOpensTheNewestPage(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	f := newFreshFeed(t)
 	u := freshUpdater(t, false)
 	u.check()
@@ -239,6 +242,7 @@ func TestAvailableOpensTheNewestPage(t *testing.T) {
 // is in doesn't ask again (elis_pina on X), and the dialog that shows the
 // update names the one waiting.
 func TestRestartTakesTheNewestOut(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	busy := &fakeBusy{}
 	u := freshUpdater(t, true)
 	quick(t, busy, u)
@@ -325,6 +329,7 @@ func TestRestartTakesTheNewestOut(t *testing.T) {
 // out: every one goes into the download the click made, and the feed is
 // not asked.
 func TestRestartAfterItsDownloadDoesNotAskAgain(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	f := newFreshFeed(t)
 	downloadsOnClick(t)
 	u := freshUpdater(t, true)
@@ -354,6 +359,7 @@ func TestRestartAfterItsDownloadDoesNotAskAgain(t *testing.T) {
 // not asked and nothing downloaded again. The new version's first check
 // is what finds 0.1.12.
 func TestRestartPutsInTheClickedDownload(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	busy := &fakeBusy{}
 	u := freshUpdater(t, true)
 	quick(t, busy, u)
@@ -433,6 +439,7 @@ func TestRestartPutsInTheClickedDownload(t *testing.T) {
 // the page reads "checking" meanwhile, and the restart is made once the
 // newest is in, with no second click.
 func TestRestartClickOutlastsASlowFeed(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	busy := &fakeBusy{}
 	u := freshUpdater(t, true)
 	quick(t, busy, u)

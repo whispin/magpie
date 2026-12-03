@@ -17,7 +17,8 @@ type channel struct {
 	send func(ctx context.Context, title, body string) error
 }
 
-// channels returns the user-configured chat alert channels (Telegram, Discord and Pushover).
+// channels returns the user-configured chat alert channels (Telegram,
+// Discord, Pushover, DingTalk and ServerChan).
 func channels(s settings.Settings) []channel {
 	var out []channel
 	if t := (chatpush.Telegram{Token: s.TelegramToken, Chat: s.TelegramChat, API: s.TelegramAPI}); t.On() {
@@ -28,6 +29,14 @@ func channels(s settings.Settings) []channel {
 	}
 	if p := (chatpush.Pushover{Token: s.PushoverToken, User: s.PushoverUser}); p.On() {
 		out = append(out, channel{"pushover", func(ctx context.Context, title, body string) error { return chatpush.PushPushover(ctx, p, title, body) }})
+	}
+	if d := (chatpush.DingTalk{Webhook: s.DingTalkWebhook, Secret: s.DingTalkSecret}); d.On() {
+		out = append(out, channel{"dingtalk", func(ctx context.Context, title, body string) error { return chatpush.PushDingTalk(ctx, d, title, body) }})
+	}
+	if c := (chatpush.ServerChan{Key: s.ServerChanKey}); c.On() {
+		out = append(out, channel{"serverchan", func(ctx context.Context, title, body string) error {
+			return chatpush.PushServerChan(ctx, c, title, body)
+		}})
 	}
 	return out
 }
@@ -79,4 +88,26 @@ func alertTestText(lang, target string) (string, string) {
 		w = alertTestWords["en"]
 	}
 	return w["title"], fmt.Sprintf(w["test"], target)
+}
+
+// channelName is the name an alert channel's Test message calls it by in
+// lang, as Settings shows it; "" for none Test sends to.
+func channelName(to, lang string) string {
+	names := map[string][4]string{ // English, Chinese, Traditional Chinese, Japanese
+		"telegram":   {"Telegram", "Telegram", "Telegram", "Telegram"},
+		"discord":    {"Discord", "Discord", "Discord", "Discord"},
+		"pushover":   {"Pushover", "Pushover", "Pushover", "Pushover"},
+		"dingtalk":   {"DingTalk", "钉钉", "釘釘", "DingTalk"},
+		"serverchan": {"ServerChan", "Server酱", "Server醬", "ServerChan"},
+	}
+	n := names[to]
+	switch lang {
+	case "zh":
+		return n[1]
+	case "zh-TW":
+		return n[2]
+	case "ja":
+		return n[3]
+	}
+	return n[0]
 }

@@ -22,14 +22,17 @@ func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 	var capture struct {
 		Headers [][2]string `json:"headers"`
 	}
-	b, err := os.ReadFile("../provider/testdata/opencode-2.2.5-chat.json")
+	b, err := os.ReadFile("../provider/testdata/opencode-2.4.4-chat.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(b, &capture); err != nil {
 		t.Fatal(err)
 	}
-	transport := map[string]bool{"host": true, "content-length": true, "accept-encoding": true, "connection": true}
+	// content-encoding is the gzipped body, which goes only to a POST over
+	// https (OpenCodeCompressed; TestOpenCodeCompressedAsOpenCode), and this
+	// test's request comes over plain http
+	transport := map[string]bool{"host": true, "content-length": true, "accept-encoding": true, "connection": true, "content-encoding": true}
 	var want []string
 	for _, kv := range capture.Headers {
 		if name := strings.ToLower(kv[0]); !transport[name] && name != "b3" && name != "traceparent" && name != "x-opencode-project" {

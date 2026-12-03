@@ -176,6 +176,7 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 		UsageBound:           map[string]string{"relay-quota": "relay"},
 		PlainNames:           true,
 		PlainOwnNames:        true,
+		IDNames:              true,
 		AgentSuffix:          map[string]string{"pi": "off"},
 		BareModelIDs:         true,
 		CodexAgentsV1:        true,
@@ -264,9 +265,11 @@ func TestSettingsSaveKeepsWhatItDoesNotSend(t *testing.T) {
 	// the zone an account's own time was set in, by its own route (plugins#1346);
 	// a theme save sends the browser's zone and changes neither time
 	was.ClockZones = map[string]string{settings.ClockCodexWarmOf("me@example.com"): "America/New_York"}
-	// Telegram, Discord and Pushover have their own route (settings/alert-channels)
+	// Telegram, Discord, Pushover, DingTalk and ServerChan have their own
+	// route (settings/alert-channels)
 	was.TelegramToken, was.TelegramChat, was.DiscordWebhook = "1:kept", "12345", "https://discord.com/api/webhooks/1/kept"
 	was.PushoverToken, was.PushoverUser = "aKeptPushoverTokenForTests0001", "uKeptPushoverUserKeyForTest001"
+	was.DingTalkWebhook, was.DingTalkSecret, was.ServerChanKey = "https://oapi.dingtalk.com/robot/send?access_token=kept", "SECkept", "SCT1TkeptSendKey"
 	was.TelegramAPI = "https://tg.example.com/bot-api"
 	// the Routing groups page's defaults for every group (groups/defaults)
 	was.GroupSink, was.GroupFirstToken, was.GroupPatience = true, 30, 120

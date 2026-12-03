@@ -66,8 +66,8 @@ func TestFXByProvider(t *testing.T) {
 	if c, rate := trayCurrency(); c != "cny" || rate != 7.25 {
 		t.Fatalf("by provider, totals in cny: menu bar in %s at %v", c, rate)
 	}
-	// the menu bar set apart from the totals (onkashiko on X), and the
-	// daily Bark message, a total, still in the totals'
+	// the menu bar set apart from the totals (onkashiko on X), while the
+	// totals keep their own currency
 	if err := settings.Save(settings.Settings{Currency: settings.CurrencyByProvider, TotalCurrency: "cny", TrayCurrency: "usd"}); err != nil {
 		t.Fatal(err)
 	}

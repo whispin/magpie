@@ -1,9 +1,10 @@
-// Settings › Usage's Telegram, Discord and Pushover alert channel rows (gandli, VersunPan on X),
-// and Telegram's Bot API server under Advanced (Hexguu on X).
+// Settings › Usage's Telegram, Discord, Pushover, DingTalk and ServerChan
+// alert channel rows (gandli, VersunPan, yingxianyu on X), and Telegram's
+// Bot API server under Advanced (Hexguu on X).
 // Loaded lazily when Settings › Usage draws so it weighs nothing on the core.
 // Credentials are write-only from this page; settings tell only whether set.
 
-let chatDraft = { telegramToken: "", telegramChat: "", discordWebhook: "", pushoverUser: "", pushoverToken: "" };
+let chatDraft = { telegramToken: "", telegramChat: "", discordWebhook: "", pushoverUser: "", pushoverToken: "", dingtalkWebhook: "", dingtalkSecret: "", serverChanKey: "" };
 let tgApiDraft = null;
 
 const chatSaved = (ns) => { prefs = ns; if (state) state.settings = ns; renderSettings(); status(t("Saved"), "ok", 1500); };
@@ -16,7 +17,7 @@ function chatField(k, placeholder, type, label) {
   return i;
 }
 
-function chatPaint(to, sent, set, shown, fields, keys) {
+function chatPaint(to, sent, set, shown, fields, keys, optional = []) {
   const box = $("#" + to + "Box");
   if (!box) return;
   box.replaceChildren();
@@ -37,7 +38,7 @@ function chatPaint(to, sent, set, shown, fields, keys) {
   }
   const go = el("button", "text bark-save", t("Save"));
   go.onclick = () => {
-    const empty = fields.find((i) => !i.value.trim());
+    const empty = fields.find((i, n) => !i.value.trim() && !optional.includes(keys[n]));
     if (empty) return empty.focus();
     save(Object.fromEntries(keys.map((k, n) => [k, fields[n].value.trim()])), true);
   };
@@ -57,6 +58,13 @@ window.alertChannelsPaint = function (s) {
     chatField("pushoverUser", t("User key"), "password", t("User key")),
     chatField("pushoverToken", t("API token"), "password", t("API token")),
   ], ["pushoverUser", "pushoverToken"]);
+  chatPaint("dingtalk", t("Sent to DingTalk"), !!s.dingtalkSet, "", [
+    chatField("dingtalkWebhook", t("Webhook URL"), "password", t("Webhook URL")),
+    chatField("dingtalkSecret", t("Secret (optional)"), "password", t("Secret (optional)")),
+  ], ["dingtalkWebhook", "dingtalkSecret"], ["dingtalkSecret"]);
+  chatPaint("serverchan", t("Sent to ServerChan"), !!s.serverChanSet, "", [
+    chatField("serverChanKey", "SendKey", "password", "SendKey"),
+  ], ["serverChanKey"]);
   tgApiPaint(s);
 };
 

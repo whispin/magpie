@@ -23,6 +23,7 @@ import (
 // version is dropped for Stable's, never restarted into. A save from a
 // page that doesn't send the channel keeps it.
 func TestUpdateChannelSwitch(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	sandboxHome(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
@@ -177,6 +178,7 @@ func TestWhatsNewKeyedByChannel(t *testing.T) {
 // dropped 0.1.12's download, so nothing was restarted into and the app
 // stayed on 0.1.10. The version found stands, download and all.
 func TestUpdateFeedBehindKeepsDownload(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	sandboxHome(t)
 	body := []byte("new magpie")
 	sum := sha256.Sum256(body)
@@ -247,6 +249,7 @@ func TestUpdateFeedBehindKeepsDownload(t *testing.T) {
 // Version row is told the channel and the newest version on every version;
 // on every version, and on Stable once this one is the newest, nothing.
 func TestStableUpToDateNamesNewest(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	sandboxHome(t)
 	var asked atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -323,6 +326,7 @@ func TestStableUpToDateNamesNewest(t *testing.T) {
 // Daily's, it updates once Daily passes it), and still names the newest.
 // The same version as the channel's, or every version, isn't ahead.
 func TestUpdateAheadOfChannel(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	sandboxHome(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		v := "0.1.4472"

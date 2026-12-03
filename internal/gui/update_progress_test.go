@@ -18,6 +18,7 @@ import (
 // While a download goes on, /api/update says its step and how fast the
 // bytes come, so the pill and Settings' row show it moving.
 func TestUpdateDownloadSaysStepAndSpeed(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	h := t.TempDir()
 	t.Setenv("HOME", h)
 	t.Setenv("USERPROFILE", h)
@@ -131,6 +132,7 @@ func TestUpdateSpeedFallsWhenStalled(t *testing.T) {
 // ~140 KB/s failed at 10 minutes part way). Here the bound is 200ms and
 // the bytes take ~600ms.
 func TestUpdateSlowDownloadOutlastsTheCheckBound(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	h := t.TempDir()
 	t.Setenv("HOME", h)
 	t.Setenv("USERPROFILE", h)

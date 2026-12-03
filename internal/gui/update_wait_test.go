@@ -172,6 +172,7 @@ func restartWhenIdle(t *testing.T) {
 // click too, and nothing downloaded again (sakamotokurome on X). The new
 // version's first check finds the newer ones.
 func TestRestartWhenIdleIntoTheWaiting(t *testing.T) {
+	t.Skip("update checks are removed from this privacy build (update.ErrDisabled)")
 	sandboxHome(t)
 	busy := &fakeBusy{}
 	u := &updater{}
