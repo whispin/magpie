@@ -41,9 +41,9 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: false
@@ -68,7 +68,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
         env:
           PART: ${{ matrix.part }}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: |
             ${{ steps.gocache.outputs.build }}
@@ -242,7 +242,7 @@ jobs:
             while read -r id; do gh cache delete -R "$GITHUB_REPOSITORY" "$id"; done
       - name: Save Go cache
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.gocache.outputs.build }}
@@ -261,18 +261,21 @@ jobs:
             goarch: arm64
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: Build the terminal-only release
         env:
           CGO_ENABLED: '0'
         run: make release-cli TARGETS="${{ matrix.goos }}/${{ matrix.goarch }}"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: matrix.goos == 'linux'
         with:
           node-version: 22
+          # setup-node v5 caches by itself when package.json names a
+          # packageManager; the site's tests run without an install
+          package-manager-cache: false
       - name: Test the site and installer
         if: matrix.goos == 'linux'
         run: |

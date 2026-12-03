@@ -128,14 +128,22 @@ static char *gmlRun(void *mp, const float *x, const float *mask, long s, long h,
 		long s1 = lg.strides[1].longValue, s2 = lg.strides[2].longValue;
 		MLMultiArrayDataType dt = lg.dataType;
 		if (dt != MLMultiArrayDataTypeFloat32 && dt != MLMultiArrayDataTypeFloat16) return strdup("logits are of another type");
-		[lg getBytesWithHandler:^(const void *b, NSInteger size) {
-			for (long t = 0; t < s; t++) {
-				for (long c = 0; c < k; c++) {
-					long i = t * s1 + c * s2;
-					out[t * k + c] = dt == MLMultiArrayDataTypeFloat32 ? ((const float *)b)[i] : (float)((const __fp16 *)b)[i];
+		// getBytesWithHandler: arrived with macOS 12.3; without the check the
+		// SDK warns and the runner files the warning as an error (Release's
+		// build-darwin job). CoreML programs need 13 anyway, so the else is
+		// for a compiler that keeps both branches.
+		if (@available(macOS 12.3, *)) {
+			[lg getBytesWithHandler:^(const void *b, NSInteger size) {
+				for (long t = 0; t < s; t++) {
+					for (long c = 0; c < k; c++) {
+						long i = t * s1 + c * s2;
+						out[t * k + c] = dt == MLMultiArrayDataTypeFloat32 ? ((const float *)b)[i] : (float)((const __fp16 *)b)[i];
+					}
 				}
-			}
-		}];
+			}];
+		} else {
+			return strdup("reading logits needs macOS 12.3");
+		}
 		return NULL;
 	}
 }

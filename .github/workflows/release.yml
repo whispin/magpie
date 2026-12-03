@@ -30,16 +30,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
       - name: Build Windows desktop binaries
         run: make release-windows VERSION="${{ needs.meta.outputs.version }}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dist-windows-desktop
           path: dist/magpie-windows-*.exe
@@ -57,9 +57,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
@@ -71,7 +71,7 @@ jobs:
       - name: Build Linux desktop binary
         run: make release-linux VERSION="${{ needs.meta.outputs.version }}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dist-linux-${{ matrix.arch }}
           path: dist/magpie-linux-${{ matrix.arch }}
@@ -95,9 +95,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
@@ -116,7 +116,7 @@ jobs:
           # reported a version, not the loader's "Exec format error"
           "$out" version
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dist-linux-cli-${{ matrix.goarch }}
           path: dist/magpie-cli-${{ matrix.goos }}-${{ matrix.goarch }}
@@ -132,9 +132,9 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
@@ -145,6 +145,14 @@ jobs:
           CGO_ENABLED: '1'
         run: |
           set -euo pipefail
+          # macOS runners start with ~14 GB free, and BuildKit, the Go caches
+          # and xcode are most of what isn't. The app bundle is copied for
+          # the dmg, so the bundle, its copy and the compressed image need
+          # their room twice: hdiutil failed with "No space left on device"
+          # on 47090164697 and only passed on its third try.
+          df -h /
+          rm -rf "$RUNNER_TEMP"/* ~/Library/Caches/go-build ~/.cache/go-build ~/Library/Developer/Xcode/DerivedData 2>/dev/null || true
+          df -h /
           make app VERSION="${{ needs.meta.outputs.version }}"
           file magpie.app/Contents/MacOS/magpie
           codesign --force --deep --sign - magpie.app
@@ -161,7 +169,7 @@ jobs:
             sleep 3
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dist-darwin-${{ matrix.arch }}
           path: |
@@ -180,7 +188,7 @@ jobs:
       TAG: ${{ needs.meta.outputs.tag }}
       VERSION: ${{ needs.meta.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           path: dist
           merge-multiple: true
