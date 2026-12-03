@@ -126,6 +126,13 @@ suites were not run.
 Passing on the merged tree:
 
 - `go build -tags nogui ./...`.
+- `make release-windows` — pass for `windows/amd64` and `windows/arm64`, the
+  release command CI runs. The first post-merge CI run failed here:
+  upstream's `internal/gui/elevated_windows.go` called `unanswerable` and
+  `visibleDesktop`, which lived in the fork-deleted `internal/gui/installdir*.go`.
+  Both now live in `elevated_windows.go` for the elevated-launch notice only;
+  no install-folder dialog is restored.
+- `GOOS=windows CGO_ENABLED=0 go vet -tags production ./internal/gui`.
 - `go vet -tags nogui ./...` (every test file compiles).
 - Go tests, `-tags nogui -count=1`: `internal/settings`,
   `internal/chatpush`, `internal/backup`, `internal/davsync`,

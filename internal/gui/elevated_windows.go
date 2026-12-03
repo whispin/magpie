@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"strings"
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/settings"
@@ -107,7 +108,46 @@ func instanceWindow(id string) (class, name string) {
 	return "wails-app-" + id + "-sic", "wails-app-" + id + "-siw"
 }
 
+// unanswerable says why the notice would go unanswered, "" when someone
+// can answer it: ci is the CI variable every CI service sets (GitHub's,
+// GitLab's, Azure's: true or 1), visible whether the desktop is one a
+// person sees (visibleDesktop). The install-folder dialog this came with
+// is removed from this build; the notice beside an elevated magpie keeps
+// the same guard.
+func unanswerable(ci string, visible bool) string {
+	switch strings.ToLower(strings.TrimSpace(ci)) {
+	case "", "0", "false", "no":
+	default:
+		return "CI=" + ci
+	}
+	if !visible {
+		return "no one sees this desktop"
+	}
+	return ""
+}
+
+// visibleDesktop says whether this process's window station is one a
+// person sees (WSF_VISIBLE): not a service's, nor an SSH session's. True
+// when it can't be told, so the notice is shown as before.
+func visibleDesktop() bool {
+	ws, _, _ := procGetWinStation.Call()
+	if ws == 0 {
+		return true
+	}
+	// USEROBJECTFLAGS: fInherit, fReserved (BOOLs), dwFlags
+	var flags struct{ inherit, reserved, flags uint32 }
+	var n uint32
+	const uoiFlags, wsfVisible = 1, 1
+	ok, _, _ := procGetUserObjInfo.Call(ws, uoiFlags, uintptr(unsafe.Pointer(&flags)), unsafe.Sizeof(flags), uintptr(unsafe.Pointer(&n)))
+	if ok == 0 {
+		return true
+	}
+	return flags.flags&wsfVisible != 0
+}
+
 var (
 	procFindWindowW              = windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
 	procGetWindowThreadProcessId = windows.NewLazySystemDLL("user32.dll").NewProc("GetWindowThreadProcessId")
+	procGetWinStation            = windows.NewLazySystemDLL("user32.dll").NewProc("GetProcessWindowStation")
+	procGetUserObjInfo           = windows.NewLazySystemDLL("user32.dll").NewProc("GetUserObjectInformationW")
 )
