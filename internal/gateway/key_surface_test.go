@@ -31,6 +31,8 @@ var keySurfaceNeither = []string{
 	// this magpie's own: debugging, a restart, the admin API, issuing keys
 	"GET " + ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath, "POST " + RestartPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
+	// Try now from a magpie window beside this one (unrestAsked)
+	"POST " + UnrestPath,
 	// the Claude bridge's own helper, by a token of its own, not a key
 	"POST " + claudeMCPPath + "{token}",
 	// artifacts' pages and the Magpie Browser extension

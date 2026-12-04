@@ -33,6 +33,10 @@ func isDownload(exe string, ask bool) bool { return false }
 // AskFolder is never called: this build asks no folder to install in.
 var AskFolder func(suggest string, check func(dir string) error) string
 
+// InstalledApp is "" in this build: it never installs or switches to
+// another executable, so it names no installed copy.
+func InstalledApp() string { return "" }
+
 // ErrNeedsAdmin and ErrDownloadFolder belong to the upstream installer's
 // folder checks, retained so callers of them still build.
 var (

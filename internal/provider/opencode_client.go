@@ -131,15 +131,51 @@ func openCodeAtLeast(a, b string) bool {
 // signed in to it, which Zen's free models answer.
 const OpenCodeAnonymousKey = "public"
 
-// OpenCodeClient sets OpenCode's protocol and conversation-routing headers.
-// It does not generate tracing or project identifiers. dir is retained for
-// compatibility and is never inspected; caller-supplied project headers stay.
-func OpenCodeClient(h http.Header, session, _ string) {
+// OpenCodeClient makes a request to OpenCode's gateway (Zen or Go) carry
+// what OpenCode 2.4.4 itself sends there, as captured on 2026-12-02
+// (testdata/opencode-2.4.4-chat.json; packages/core/src/session/
+// model-request.ts:327-335): its User-Agent (OpenCodeUserAgent),
+// x-opencode-client cli, and the session in x-opencode-session,
+// x-opencode-session-id, x-session-affinity and x-session-id, with Accept
+// */*. 1.x's x-opencode-request and its project "global" (which 2.x sends
+// only from a git repository with no remote and no commit) don't go: Zen's
+// free tier answers 429 FreeUsageLimitError to 1.x's shape (#3491). Zen
+// reads the session id as OpenCode lays one out (openCodeSession); session
+// names the conversation, whose turns keep one session id, which Zen routes
+// and caches by. It generates no tracing or project identifier: b3,
+// traceparent and x-opencode-project are not magpie's to make up, and dir,
+// the folder the agent works in, is retained for compatibility and never
+// inspected; a caller-supplied project header stays. Its body goes gzipped
+// (OpenCodeCompressed). The order 2.4.4 sends them in isn't kept: Go's
+// HTTP/1 writes headers sorted and HTTP/2 in no fixed order.
+//
+// parent, when not "", names the conversation session is a subagent of
+// (a child session, in OpenCode's words): its own id goes in
+// x-opencode-session-id, the parent's in x-opencode-parent-session-id
+// and x-parent-session-id, and the parent's in x-opencode-session,
+// x-session-affinity and x-session-id too, which group a session's
+// requests for the gateway's cache: OpenCode's child shares its parent's
+// (packages/core/src/session/affinity.ts).
+func OpenCodeClient(h http.Header, session, parent, _ string) {
+	pid := ""
+	if parent != "" && parent != session {
+		pid = openCodeSession(parent) // first, as the parent was made first
+	}
 	id := openCodeSession(session)
+	affinity := id
+	for _, k := range []string{"x-opencode-parent-session-id", "x-parent-session-id"} {
+		h.Del(k)
+	}
+	if pid != "" && pid != id {
+		affinity = pid
+		h.Set("x-opencode-parent-session-id", pid)
+		h.Set("x-parent-session-id", pid)
+	}
 	h.Set("User-Agent", OpenCodeUserAgent())
 	h.Set("x-opencode-client", "cli")
-	for _, k := range []string{"x-opencode-session", "x-opencode-session-id", "x-session-affinity", "x-session-id"} {
-		h.Set(k, id)
+	h.Set("x-opencode-session-id", id)
+	for _, k := range []string{"x-opencode-session", "x-session-affinity", "x-session-id"} {
+		h.Set(k, affinity)
 	}
 	h.Del("x-opencode-request")
 	h.Set("Accept", "*/*")
@@ -195,15 +231,17 @@ func OpenCodeSession(h http.Header, u string) {
 // such ones known without the catalog.
 //
 // On OpenCode Go's gateway a model Go lists itself (models.dev's
-// opencode-go: beam-free and cat-jam-free among them) is none of these.
-// Go serves its models, the free ones too, to a Go key from any client its
-// docs validate (Claude Code, Codex, Hermes, Pi, Raycast), so they are
-// asked as the client asked them, with nothing of OpenCode's added. Asked
-// as Zen's, Go's free models got the environment block's "Prefer
-// /tmp/opencode over generic system temporary directories" in Claude
-// Code's prompt and said it back (withtee on X). A Zen free model Go
-// doesn't list stays one, for Zen's free tier asks it when Go refuses it
-// (RetryOpenCodeFreeOnZen).
+// opencode-go: beam-free and cat-jam-free among them) is none of these:
+// Go serves it with the Go key, at Go, under OpenCode's opencode-go
+// provider. Go's free ones are shaped as OpenCode shapes them all the same
+// (OpenCodeGoOwnFree, OpenCodeShaped), with OpenCode's whole system
+// message in front of the client's (OpenCodePrompt), as OpenCode asks
+// them. withtee on X saw Go's free models say back the environment block's
+// "Prefer /tmp/opencode" line when only the block was added to Claude
+// Code's prompt; it now goes inside OpenCode's own message, as OpenCode
+// sends it, which a model can still read back. A Zen free
+// model Go doesn't list stays one, for Zen's free tier asks it when Go
+// refuses it (RetryOpenCodeFreeOnZen).
 func (p Provider) OpenCodeFree(model string) bool {
 	return p.IsOpenCode() && zenFreeModel(model) && !p.openCodeGoLists(model)
 }
@@ -313,8 +351,9 @@ const OpenCodeStub = "Not available in this session. Never call this tool."
 // zenFreeProbe is the Test button's smallest request, body, asked as Zen's
 // free tier wants it: streamed, offering OpenCode's core tools, which say
 // they aren't to be called (strict false on Chat, as OpenCode's are), with
-// a host-independent environment block.
-func zenFreeProbe(proto Protocol, body string) string {
+// system, OpenCode's own system message for the model (OpenCodePrompt),
+// whose environment block stays host-independent.
+func zenFreeProbe(proto Protocol, body, system string) string {
 	var m map[string]any
 	if json.Unmarshal([]byte(body), &m) != nil {
 		return body
@@ -333,16 +372,15 @@ func zenFreeProbe(proto Protocol, body string) string {
 		}
 	}
 	m["stream"], m["tools"] = true, tools
-	env := OpenCodeEnvironment("")
 	switch proto {
 	case Chat:
 		msgs, _ := m["messages"].([]any)
-		m["messages"] = append([]any{map[string]any{"role": "system", "content": env}}, msgs...)
+		m["messages"] = append([]any{map[string]any{"role": "system", "content": system}}, msgs...)
 		m["stream_options"] = map[string]any{"include_usage": true}
 	case Responses:
-		m["instructions"] = env
+		m["instructions"] = system
 	default:
-		m["system"] = env
+		m["system"] = system
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

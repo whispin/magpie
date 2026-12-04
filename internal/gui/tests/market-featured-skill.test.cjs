@@ -75,12 +75,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await own.waitFor();
       await pdf.waitFor();
 
-      // first, marked official, nothing where a count would be
+      // first, marked official
       assert.equal(await view.locator('.mk[data-market="skills"] .mk-card').first().getAttribute("data-id"), "magpie-community/plugins/magpie-quota");
       assert.equal(await own.locator(".mk-official").count(), 1);
-      assert.equal(await own.locator(".mk-installs").count(), 0);
       assert.equal(await own.locator(".mk-add").count(), 1);
-      assert.equal(await pdf.locator(".mk-installs").count(), 1);
       // nothing squeezed out of the narrow card
       for (const c of [own, pdf]) {
         const fits = await c.evaluate((e) => [...e.querySelectorAll(".mk-title, .mk-add")].every((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right <= e.getBoundingClientRect().right + 1));

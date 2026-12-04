@@ -10,7 +10,7 @@ import (
 
 func TestPrivacyOpenCodeAddsNoTracking(t *testing.T) {
 	h := http.Header{}
-	OpenCodeClient(h, "privacy-conversation", t.TempDir())
+	OpenCodeClient(h, "privacy-conversation", "", t.TempDir())
 	for _, name := range []string{"b3", "traceparent", "tracestate", "baggage", "x-opencode-project"} {
 		if value := h.Get(name); value != "" {
 			t.Errorf("Magpie generated tracking header %s: %q", name, value)
@@ -24,7 +24,7 @@ func TestPrivacyOpenCodeAddsNoTracking(t *testing.T) {
 func TestPrivacyOpenCodeKeepsCallerProject(t *testing.T) {
 	h := http.Header{}
 	h.Set("x-opencode-project", "caller-project")
-	OpenCodeClient(h, "privacy-conversation", t.TempDir())
+	OpenCodeClient(h, "privacy-conversation", "", t.TempDir())
 	if got := h.Get("x-opencode-project"); got != "caller-project" {
 		t.Fatalf("caller project replaced: %q", got)
 	}
@@ -56,7 +56,7 @@ func TestPrivacyOpenCodeDoesNotCollectEnvironment(t *testing.T) {
 		}
 	}
 	for _, proto := range []Protocol{Chat, Responses, Anthropic} {
-		body := zenFreeProbe(proto, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`)
+		body := zenFreeProbe(proto, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`, OpenCodeEnvironment(""))
 		if strings.Contains(body, home) || strings.Contains(body, tmp) {
 			t.Errorf("%s probe added host paths: %s", proto, body)
 		}

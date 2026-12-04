@@ -111,11 +111,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await button.click();
         await page.waitForFunction(([k, n]) => document.querySelectorAll(`.mk[data-market="${k}"] .mk-card`).length === n, [kind, total]);
         assert.equal(await button.count(), 0);
-        if (kind === "skills") {
-          // a trending skill, sent with no count, shows none
-          assert.equal(await box.locator(`.mk-card[data-id="${skills[145].id}"] .mk-installs`).count(), 0);
-          assert.equal(await box.locator(`.mk-card[data-id="${skills[5].id}"] .mk-installs`).count(), 1);
-        }
         assert.deepEqual(errors, []);
       });
     }

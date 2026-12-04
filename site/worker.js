@@ -62,6 +62,11 @@
 //   /g/<id>, /groups, /api/groups, /api/groups/<id>
 //                          shared routing groups: a group's page and the
 //                          gallery, and sharing or listing them (groups.js)
+//   r/<id>, i/<id>, /rules, /instructions, /api/library/<kind>,
+//   /api/library/<kind>/<id>
+//                          shared rules and instructions: an item's page and
+//                          the markets, and sharing or listing them
+//                          (libshares.js)
 //
 // Everything else is the static site in public/.
 
@@ -71,6 +76,7 @@ import { SPONSORS } from "./sponsors.js";
 import { serve as serveFile, held, onR2, mirror, githubFile } from "./files.js";
 import { api as shareAPI, page as sharePage, content as shareContent, prune as pruneShares, CONTENT as SHARE_HOST } from "./shares.js";
 import { api as groupAPI, page as groupPage, prune as pruneGroups } from "./groups.js";
+import { api as libraryAPI, page as libraryPage, prune as pruneLibrary } from "./libshares.js";
 import { api as liveAPI, ShareLive } from "./live.js";
 import { page as cardPage, ogImage as cardPicture, deckPage } from "./cards.js";
 
@@ -125,6 +131,12 @@ export default {
     if (url.pathname === "/api/groups" || url.pathname.startsWith("/api/groups/")) return groupAPI(req, env, ctx);
     if (url.pathname.startsWith("/g/") || url.pathname === "/groups" || url.pathname === "/groups/") {
       const got = await groupPage(req, env);
+      if (got) return got;
+    }
+    if (url.pathname === "/api/library" || url.pathname.startsWith("/api/library/")) return libraryAPI(req, env, ctx);
+    const lib = url.pathname.match(/^\/([ri])\/([a-z2-7]{12})\/?$/);
+    if (lib || /^\/(rules|instructions)\/?$/.test(url.pathname)) {
+      const got = await libraryPage(req, env);
       if (got) return got;
     }
     if (url.pathname === "/cards" || url.pathname === "/cards/") {
@@ -242,13 +254,17 @@ export default {
     }
     return withWall(await env.ASSETS.fetch(req), env, url);
   },
-  // Keep release metadata and mirrored public files, never usage counts.
+  // the crons (wrangler.jsonc's triggers): every quarter hour the ledger
+  // the Stable channel is chosen from, then the day's Daily pick, and the
+  // shared artifacts', groups' and library's old asks pruned; every five
+  // minutes the newest, the Stable and the Daily release's files into R2
   async scheduled(event, env, ctx) {
     if (event.cron === MIRROR_CRON) ctx.waitUntil(keepFiles(ctx, env));
     else {
       ctx.waitUntil(keepLedger(env, Date.now()).catch((e) => console.log("ledger", String(e))).then(() => keepDaily(env, Date.now())));
       ctx.waitUntil(pruneShares(env).catch((e) => console.log("shares", String(e))));
       ctx.waitUntil(pruneGroups(env).catch((e) => console.log("groups", String(e))));
+      ctx.waitUntil(pruneLibrary(env).catch((e) => console.log("library", String(e))));
     }
   },
 };

@@ -21,6 +21,11 @@ func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	var capture struct {
 		Headers [][2]string `json:"headers"`
+		Tools   []struct {
+			Function struct{ Name string } `json:"function"`
+		} `json:"tools"`
+		StreamOptions map[string]any `json:"stream_options"`
+		BodyKeys      []string       `json:"bodyKeys"`
 	}
 	b, err := os.ReadFile("../provider/testdata/opencode-2.4.4-chat.json")
 	if err != nil {
@@ -29,10 +34,9 @@ func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 	if err := json.Unmarshal(b, &capture); err != nil {
 		t.Fatal(err)
 	}
-	// content-encoding is the gzipped body, which goes only to a POST over
-	// https (OpenCodeCompressed; TestOpenCodeCompressedAsOpenCode), and this
-	// test's request comes over plain http
-	transport := map[string]bool{"host": true, "content-length": true, "accept-encoding": true, "connection": true, "content-encoding": true}
+	// the gzipped body the real gateway sends over https
+	// (OpenCodeCompressed), forced on for this test's plain-http request
+	transport := map[string]bool{"host": true, "content-length": true, "accept-encoding": true, "connection": true}
 	var want []string
 	for _, kv := range capture.Headers {
 		if name := strings.ToLower(kv[0]); !transport[name] && name != "b3" && name != "traceparent" && name != "x-opencode-project" {
@@ -40,6 +44,12 @@ func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 		}
 	}
 	slices.Sort(want)
+	var tools []string
+	for _, tl := range capture.Tools {
+		tools = append(tools, tl.Function.Name)
+	}
+	// as the real gateway sends them, not as the other tests' fakes read them
+	t.Cleanup(provider.OpenCodeGzipForTests(true))
 
 	if err := provider.Save(provider.Provider{ID: "zen", Name: "Zen", Key: "public",
 		Chat: "https://opencode.ai/zen/v1", Responses: "https://opencode.ai/zen/v1", Anthropic: "https://opencode.ai/zen",
@@ -50,15 +60,16 @@ func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 		path string
 		h    http.Header
 		body map[string]any
+		raw  []byte
 	}
 	var got []seen
 	s := New()
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
-		b, _ := io.ReadAll(r.Body)
+		raw, _ := io.ReadAll(r.Body)
 		r.Body.Close()
 		var m map[string]any
-		_ = json.Unmarshal(b, &m)
-		got = append(got, seen{r.URL.Host + r.URL.Path, r.Header.Clone(), m})
+		_ = json.Unmarshal(provider.OpenCodePlain(r.Header, raw), &m)
+		got = append(got, seen{r.URL.Host + r.URL.Path, r.Header.Clone(), m, raw})
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}},
 			Body: io.NopCloser(strings.NewReader(chatSSE("hi", "", "")))}, nil
 	})}
@@ -127,6 +138,52 @@ func TestPrivacyZenFreeRoutingWithoutLocalMetadata(t *testing.T) {
 		if !strings.Contains(sys, provider.OpenCodeEnvironment(dir)) || strings.Count(sys, "<env>") != 1 {
 			t.Errorf("%s: system prompt %q", c.name, sys)
 		}
+		if r.h.Get("Content-Encoding") != "gzip" || len(r.raw) < 2 || r.raw[0] != 0x1f || r.raw[1] != 0x8b || r.body == nil {
+			t.Errorf("%s: Content-Encoding %q, body %.20q", c.name, r.h.Get("Content-Encoding"), r.raw)
+		}
+		if names := zenOfferedTools(r.body); !slices.Equal(names, sortedCopy(tools)) {
+			t.Errorf("%s: tools %v, OpenCode 2.4.4 offered %v", c.name, names, tools)
+		}
+		if so, _ := json.Marshal(r.body["stream_options"]); c.name == "chat" && string(so) != `{"include_usage":true}` {
+			t.Errorf("chat: stream_options %s", so)
+		}
+		// OpenCode's own system message first, for this model at Zen,
+		// then the agent's
+		if !strings.HasPrefix(sys, "You are an AI agent running in OpenCode, a coding agent harness.") ||
+			!strings.Contains(sys, "\n- Provider ID: opencode\n- Model ID: mimo-v2.6-flash-free\n# Code Mode\n") ||
+			!strings.Contains(sys, "Today's date: ") || strings.Count(sys, "running in OpenCode") != 1 {
+			t.Errorf("%s: OpenCode's system message missing: %.300q", c.name, sys)
+		}
+		if own := map[string]string{"chat": "You help.", "messages": "You are Claude Code.", "responses": "You are Codex."}[c.name]; !strings.Contains(sys, own) ||
+			strings.Index(sys, own) < strings.Index(sys, "<env>") {
+			t.Errorf("%s: the agent's prompt %q isn't after OpenCode's: %q", c.name, own, sys)
+		}
+		if strings.HasSuffix(r.path, "/chat/completions") {
+			// the members in OpenCode's order, its output limit under
+			// max_completion_tokens (Claude Code's 10 kept), each
+			// tool's function as OpenCode writes it
+			plain := provider.OpenCodePlain(r.h, r.raw)
+			if keys := topKeys(t, plain); !slices.Equal(keys, capture.BodyKeys) {
+				t.Errorf("%s: body keys %v, OpenCode 2.4.4 sent %v", c.name, keys, capture.BodyKeys)
+			}
+			wantMax := float64(provider.Provider{Chat: "https://opencode.ai/zen/v1"}.OpenCodeOutput("mimo-v2.6-flash-free"))
+			if c.name == "messages" {
+				wantMax = 10
+			}
+			if r.body["max_completion_tokens"] != wantMax || r.body["max_tokens"] != nil {
+				t.Errorf("%s: max_completion_tokens %v max_tokens %v, want %v", c.name, r.body["max_completion_tokens"], r.body["max_tokens"], wantMax)
+			}
+			var raw struct{ Tools []json.RawMessage }
+			_ = json.Unmarshal(plain, &raw)
+			for _, tl := range raw.Tools {
+				var fn struct{ Function json.RawMessage }
+				_ = json.Unmarshal(tl, &fn)
+				if k := topKeys(t, fn.Function); !slices.Equal(k, []string{"name", "description", "parameters", "strict"}) || !slices.Equal(topKeys(t, tl), []string{"type", "function"}) {
+					t.Errorf("%s: a tool written %s", c.name, tl)
+					break
+				}
+			}
+		}
 	}
 
 	// OpenCode's own request through magpie: its block and project as it
@@ -178,4 +235,42 @@ func systemText(m map[string]any) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// zenOfferedTools are the names of the tools a request body offers, sorted,
+// on any of the three APIs.
+func zenOfferedTools(body map[string]any) []string {
+	var names []string
+	ts, _ := body["tools"].([]any)
+	for _, t := range ts {
+		m, _ := t.(map[string]any)
+		if f, ok := m["function"].(map[string]any); ok {
+			m = f
+		}
+		if n, _ := m["name"].(string); n != "" {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func sortedCopy(s []string) []string {
+	s = slices.Clone(s)
+	slices.Sort(s)
+	return s
+}
+
+// topKeys is the members of the JSON object b, in its order.
+func topKeys(t *testing.T, b []byte) []string {
+	t.Helper()
+	members, ok := jsonMembers(b)
+	if !ok {
+		t.Fatalf("not an object: %.200s", b)
+	}
+	var out []string
+	for _, m := range members {
+		out = append(out, m.key)
+	}
+	return out
 }
