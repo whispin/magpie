@@ -355,17 +355,17 @@ const T = {
   en: {
     open: "Open in magpie", download: "Don’t have magpie? Download it", by: "by {}", name: "Name", paths: "Only for files",
     copy: "Copy", copied: "Copied", report: "Report", chars: "{} characters",
-    search: "Search by name or text", go: "Search", top: "Popular", fresh: "New", none: "Nothing here yet.", next: "More",
+    search: "Search by name or text", go: "Search", top: "Recently updated", fresh: "New", none: "Nothing here yet.", next: "More",
   },
   zh: {
     open: "在 magpie 中打开", download: "还没有 magpie？下载", by: "作者 {}", name: "名称", paths: "仅用于文件",
     copy: "复制", copied: "已复制", report: "举报", chars: "{} 字",
-    search: "按名称或内容搜索", go: "搜索", top: "最热", fresh: "最新", none: "这里还没有内容。", next: "更多",
+    search: "按名称或内容搜索", go: "搜索", top: "最近更新", fresh: "最新", none: "这里还没有内容。", next: "更多",
   },
   ja: {
     open: "magpie で開く", download: "magpie をお持ちでない方はダウンロード", by: "作成者 {}", name: "名前", paths: "対象ファイル",
     copy: "コピー", copied: "コピーしました", report: "報告", chars: "{} 文字",
-    search: "名前または本文で検索", go: "検索", top: "人気", fresh: "新着", none: "まだありません。", next: "次へ",
+    search: "名前または本文で検索", go: "検索", top: "最近更新", fresh: "新着", none: "まだありません。", next: "次へ",
   },
 };
 // K is what each kind's pages call it

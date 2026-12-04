@@ -297,7 +297,7 @@ magpie plugin options model-map '{"mapping": {"fast": "deepseek/deepseek-chat"}}
 
 ## 隐私
 
-你的提示词、回复、密钥和账号只发给你用的供应商；打开[隐私脱敏](#隐私脱敏)后，其中的密钥连供应商也收不到。正式版 magpie 每天告诉我们一次它在用：一个随机 ID、版本和系统，以及用了哪些 agent、供应商和模型，只用 magpie 自己的 ID（你自己添加的供应商只记作 `custom`），装了 Discover 里的哪些插件、用了资源库市场里的哪些 MCP 服务器（只用市场 ID）、导入了 usemagpie.ai 上分享的哪些路由组、规则和指令（只用分享 ID），用于显示每个的在用人数，以及添加供应商页和插件页里排在最前的合作伙伴每天被展示、打开和添加的次数、插件页每天被打开的次数（只有次数）。不发送名称、URL、账号、密钥、提示词和用量。可以在 **设置 → 隐私** 里关掉一部分或全部，也可以设 `DO_NOT_TRACK=1`。magpie 启动的、或写进 agent 配置的 MCP 服务器，会被要求不发送它们自己的遥测：设置 `DO_NOT_TRACK=1`，以及已知服务器各自读取的变量（chrome-devtools-mcp、codegraph 等）；你在服务器上自己设的值会保留，在 **资源库 → MCP → 高级** 里可以关掉。合作伙伴的官网和获取 Key 链接经 `usemagpie.ai/go/…` 跳转并计一次点击，usemagpie.ai 也统计合作伙伴列表的拉取次数；这是服务器本身看到的，不受设置影响，不记录 ID 和 IP。插件、导入链接和库里的图标经 `usemagpie.ai/api/icon` 获取，图标所在的服务器只看到 Cloudflare 的地址，看不到你的 IP；这台服务器只转发图片，不计数也不记录。你分享的 Artifact、路由组、规则或指令会发到 usemagpie.ai，之后的每个版本也会，直到你停止分享；分享的路由组里你自己添加的供应商只记作 `custom`，不含任何密钥。访客在分享的页面上用邮箱登录时，验证码经 Cloudflare Email Service 发送；网站只保存邮箱地址的哈希，不保存地址本身。[隐私页](https://usemagpie.ai/docs/zh/privacy)列出了 magpie 自己发出的所有内容，附示例和每个开关；规则见[参考文档](docs/reference.md#counting-users)。
+此隐私构建移除了每日统计、合作商事件收集、遥测导出、自动更新检查和远端请求正文存档。旧遥测设置与环境变量不能重新启用导出。可选请求存档只留在本机，即使已配置 S3 加密同步。插件图标仅使用内嵌图片或已有本机缓存，不再因展示插件而后台下载。用户主动导入的图标通过现有公共主机检查直接获取，不经 magpie 中转。供应商认证及模型请求、公开目录、用户配置的加密备份和第三方插件仍可联网。Windows 桌面版使用 Microsoft WebView2，其运行时诊断不属于本次代码移除范围；CLI 版不使用 WebView2。见[参考文档](docs/reference.md#counting-users)。
 
 ## 社区
 

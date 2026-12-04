@@ -7373,8 +7373,8 @@ magpie.plugin("library", (ctx) => {
   // The rules and sets of instructions others shared on usemagpie.ai
   // (internal/libshare), opened from the head of their own tab, not the
   // sidebar: the tab's list gives way to the market, searched, the most
-  // used or the newest first, a card each, and Back (or Escape) brings the
-  // list back where it was. A card opens the item's text; Import makes a
+  // recently updated or the newest first, a card each, and Back (or Escape)
+  // brings the list back where it was. A card opens the item's text; Import makes a
   // rule a new one in the rule editor, to look over before it is added,
   // and a set of instructions a set of its own, off until switched on.
   // The other way, Share… in a rule's editor and on an open set puts it
@@ -7386,7 +7386,7 @@ magpie.plugin("library", (ctx) => {
   const libKey = (kind, name) => kind + ":" + name;
   async function askLibShared() {
     const was = JSON.stringify(libShared);
-    try { libShared = await api("library/share/state"); } catch { libShared = libShared || { shared: {}, from: {}, liked: [] }; }
+    try { libShared = await api("library/share/state"); } catch { libShared = libShared || { shared: {}, from: {} }; }
     if (JSON.stringify(libShared) !== was && page && !page.hidden && lib && LIB_KINDS[tab] && !libMkt[tab].open) render();
   }
   // the share of a rule or set, once known: asked for the first time its
@@ -7448,7 +7448,7 @@ magpie.plugin("library", (ctx) => {
     back.append("‹ ", el("span", "", t(kind === "rules" ? "Rules" : "Instructions")));
     head.append(back, el("b", "lib-mkttitle", marketName(kind)), el("span", "grow"));
     let timer = 0;
-    const sort = segs([["top", t("Most used")], ["new", t("Newest")]], m.sort, (s) => { m.sort = s; askLibMarket(kind, 0); });
+    const sort = segs([["top", t("Recently updated")], ["new", t("Newest")]], m.sort, (s) => { m.sort = s; askLibMarket(kind, 0); });
     head.append(sort);
     box.append(head);
     const find = el("div", "mk-find");

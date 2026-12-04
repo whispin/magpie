@@ -658,7 +658,8 @@ test("seo: robots.txt names the sitemap and keeps crawlers off the counted links
   const { readFile } = await import("node:fs/promises");
   const txt = await readFile(new URL("./public/robots.txt", import.meta.url), "utf8");
   assert.match(txt, /^Sitemap: https:\/\/usemagpie.ai\/sitemap.xml$/m);
-  for (const p of ["/api/", "/go/", "/r/", "/download"]) assert.match(txt, new RegExp(`^Disallow: ${p}$`, "m"));
+  // /r/<id> is a shared rule's page, not the retired tracking relay
+  for (const p of ["/api/", "/go/", "/download"]) assert.match(txt, new RegExp(`^Disallow: ${p}$`, "m"));
 });
 
 test("seo: llms.txt lists every English docs page and links only to listed pages", async () => {

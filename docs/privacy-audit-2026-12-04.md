@@ -68,7 +68,9 @@ translate, site/deck/docs/lessons, and CI.
   unified `chatPaint`/`chatField` and Telegram Save pointer retention; Bark
   stays gone.
 - **Docs follow the code.** The privacy pages keep the fork's privacy-build
-  text (no PostHog/analytics/OTLP/icon-proxy claims). `docs/reference.md` keeps
+  text (no PostHog/analytics/OTLP/icon-proxy claims), and the import pages say
+  an imported icon is fetched directly from its public https host, through the
+  user's proxy when set. `docs/reference.md` keeps
   the fork's privacy statement; `docs/subsystems/library.md` describes the
   markets without a daily report or likes; the provider and GUI references keep
   upstream's new facts; READMEs keep the fork's Privacy paragraph and adopt

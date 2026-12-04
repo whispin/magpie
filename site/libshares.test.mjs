@@ -398,7 +398,7 @@ test("library: each market lists its kind's listed items, finds and pages", asyn
   assert.ok(html.includes('<p class="x">Keep the excerpt &lt;short&gt;</p>'));
   assert.ok(html.includes('<span class="m">testing</span><span class="m">a/**</span><span class="m">b/**</span><span class="m">c/**</span><span class="m">+1</span>'));
   assert.match(html, /<form class="find" method="get" action="\/rules"/);
-  assert.match(html, /aria-current="page">Popular/);
+  assert.match(html, /aria-current="page">Recently updated/);
   assert.match(html, /<h1>Rules<\/h1>/);
   assert.doesNotMatch(html, /<nav[\s>]/);
   const ins = await (await page(req("GET", "/instructions/"), s.env)).text();

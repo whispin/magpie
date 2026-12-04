@@ -2,7 +2,7 @@
 // The rules and instructions markets: the rules and sets of instructions
 // people shared on usemagpie.ai, opened from the head of the Rules and
 // Instructions tabs (not the sidebar). The market takes the tab's list's
-// place: a search, Most used or Newest, a card each with who shared it,
+// place: a search, Recently updated or Newest, a card each with who shared it,
 // its files for a rule. A card opens its text;
 // Import puts a rule in the rule editor as a new one, under the name the
 // library has free, and saves it with where it came from; a set of
