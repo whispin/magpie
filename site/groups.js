@@ -241,17 +241,6 @@ function query(url) {
 
 export const edge = () => globalThis.caches?.default;
 
-export async function bodyOf(req, most = 16 << 10) {
-  if (+(req.headers.get("Content-Length") || 0) > most) return null;
-  const text = await req.text();
-  if (text.length > most) return null;
-  try {
-    const b = JSON.parse(text);
-    return b && typeof b === "object" && !Array.isArray(b) ? b : null;
-  } catch {
-    return null;
-  }
-}
 // api answers /api/groups and what is under it, or null for another path
 export async function api(req, env, ctx, now = Date.now()) {
   const url = new URL(req.url);

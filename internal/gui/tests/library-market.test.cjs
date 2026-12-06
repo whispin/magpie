@@ -2,8 +2,9 @@
 // The rules and instructions markets: the rules and sets of instructions
 // people shared on usemagpie.ai, opened from the head of the Rules and
 // Instructions tabs (not the sidebar). The market takes the tab's list's
-// place: a search, Recently updated or Newest, a card each with who shared it,
-// its files for a rule. A card opens its text;
+// place: a search, a Sort menu (Recently updated, Newest), Share… for one
+// of the user's own, a card each with who shared it, its files for a rule.
+// A card opens its text;
 // Import puts a rule in the rule editor as a new one, under the name the
 // library has free, and saves it with where it came from; a set of
 // instructions is added as a set of its own and opened on its tab. Back
@@ -41,11 +42,11 @@ const lib = (st) => ({
 const GO = "bbbbbbbbbbbb", COMMIT = "cccccccccccc", REVIEW = "dddddddddddd", API_ID = "aaaaaaaaaaaa", STYLE_ID = "eeeeeeeeeeee";
 const cards = {
   rules: [
-    { id: GO, url: `${SITE}/r/${GO}`, title: "Go tests", author: "ada", version: 1, name: "testing", paths: ["**/*_test.go"], excerpt: "Run go test -race first.", uses: 12, likes: 3 },
+    { id: GO, url: `${SITE}/r/${GO}`, title: "Go tests", author: "ada", version: 1, name: "testing", paths: ["**/*_test.go"], excerpt: "Run go test -race first." },
     { id: COMMIT, url: `${SITE}/r/${COMMIT}`, title: "Commit style", description: "One goal a commit", version: 2, name: "commits", excerpt: "One goal a commit." },
   ],
   instructions: [
-    { id: REVIEW, url: `${SITE}/i/${REVIEW}`, title: "Reviewer", version: 1, name: "Reviewer", excerpt: "Review like a peer.", uses: 1 },
+    { id: REVIEW, url: `${SITE}/i/${REVIEW}`, title: "Reviewer", version: 1, name: "Reviewer", excerpt: "Review like a peer." },
   ],
 };
 const pages = {
@@ -73,32 +74,27 @@ function server(lang, st, posts) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/library") return json(lib(st));
-    if (url.pathname === "/api/library/share/state" && req.method() === "GET") return json({ shared: st.shared, from: {}, liked: [] });
+    if (url.pathname === "/api/library/share/state" && req.method() === "GET") return json({ shared: st.shared, from: {} });
     if (url.pathname.startsWith("/api/library/") && req.method() === "POST") {
       const body = req.postDataJSON(), what = url.pathname.replace("/api/library/", "");
       posts.push({ what, body });
       if (what === "share/list") {
         const q = (body.q || "").toLowerCase();
-        let items = cards[body.kind].filter((c) => !q || c.title.toLowerCase().includes(q)).map((c) => ({ ...c, liked: st.liked.has(c.id), likes: (c.likes || 0) + (st.liked.has(c.id) ? 1 : 0) }));
+        let items = cards[body.kind].filter((c) => !q || c.title.toLowerCase().includes(q));
         if (body.sort === "new") items = items.slice().reverse();
         return json({ items });
       }
       if (what === "share/get") return json(pageOf(body.id));
-      if (what === "share/like") {
-        if (body.on) st.liked.add(body.id); else st.liked.delete(body.id);
-        const c = Object.values(cards).flat().find((x) => x.id === body.id);
-        return json({ likes: (c.likes || 0) + (body.on ? 1 : 0) });
-      }
       if (what === "share/public") return json({ item: { magpie: "rule", version: 1, rule: { name: body.name, body: st.rules.find((r) => r.name === body.name).body } } });
       if (what === "share/publish") {
         const m = { ...body.meta, id: STYLE_ID, url: `${SITE}/r/${STYLE_ID}`, version: 1 };
         st.shared = { ...st.shared, [body.kind + ":" + body.name]: m };
-        return json({ published: m, state: { shared: st.shared, from: {}, liked: [] } });
+        return json({ published: m, state: { shared: st.shared, from: {} } });
       }
       if (what === "share/unpublish") {
         st.shared = { ...st.shared };
         delete st.shared[body.kind + ":" + body.name];
-        return json({ state: { shared: st.shared, from: {}, liked: [] } });
+        return json({ state: { shared: st.shared, from: {} } });
       }
       if (what === "rules/save") st.rules = [...st.rules.filter((x) => x.name !== body.old), { ...body.rule, files: {} }];
       if (what === "instructions/from-market") st.sets = [...st.sets, { id: "reviewer", name: "Reviewer", text: pages[body.id].item.instructions.text }];
@@ -148,7 +144,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           ],
           sets: [{ id: "default", name: "", on: true, text: "Be brief." }],
           shared: { "rules:api": { id: API_ID, url: `${SITE}/r/${API_ID}`, title: "api", public: true, version: 1 } },
-          liked: new Set(),
         };
         const posts = [], errors = [];
         const asked = (what) => posts.filter((p) => p.what === what);
@@ -210,11 +205,46 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await q.press("Escape");
           await page.waitForFunction(() => document.querySelectorAll(".lib-mkt .lib-mktcard").length === 2);
           assert.equal(await q.inputValue(), "");
-          // Newest asks for the newest first
-          posts.length = 0;
-          await mkt.locator(".segs button", { hasText: w("Newest") }).click();
-          await page.waitForFunction(() => document.querySelector(".lib-mkt .lib-mktcard .mk-title")?.textContent === "Commit style");
-          assert.deepEqual(asked("share/list").at(-1).body, { kind: "rules", sort: "new", q: "", page: 0 });
+          // the Sort menu: each order asks the market for it, and the
+          // button says which is on
+          const sort = mkt.locator(".lib-mkthead .mk-sort");
+          const menu = page.locator(".proto-menu.pm-sortmenu");
+          assert.equal(await text(sort), w("Recently updated"));
+          for (const [v, name, first] of [["new", "Newest", "Commit style"]]) {
+            posts.length = 0;
+            await sort.click();
+            await menu.waitFor();
+            assert.deepEqual(await menu.locator(".pm-item .pm-name").allTextContents(), ["Recently updated", "Newest"].map((k) => w(k)));
+            assert.deepEqual(await sideways(page), [], "the Sort menu off the window at 420");
+            await menu.locator(".pm-item", { hasText: w(name) }).click();
+            await menu.waitFor({ state: "detached" });
+            await page.waitForFunction((first) => document.querySelector(".lib-mkt .lib-mktcard .mk-title")?.textContent === first, first);
+            assert.deepEqual(asked("share/list").at(-1).body, { kind: "rules", sort: v, q: "", page: 0 });
+            assert.equal(await text(sort), w(name));
+          }
+          await sort.click();
+          assert.equal(await menu.locator('.pm-item[aria-checked="true"]').textContent(), w("Newest"));
+          await page.keyboard.press("Escape");
+          await menu.waitFor({ state: "detached" });
+
+          // Share… in the market's head: the user's own rules, the one
+          // shared saying so; a pick opens its share sheet over the market
+          const mshare = mkt.locator(".lib-mkthead .lib-mktshare");
+          assert.equal(await text(mshare), w("Share…"));
+          await mshare.click();
+          const smenu = page.locator(".proto-menu.lib-sharemenu");
+          await smenu.waitFor();
+          assert.deepEqual(await smenu.locator(".pm-item .pm-name").allTextContents(), ["api", "style"]);
+          assert.deepEqual(await smenu.locator(".pm-item .pm-note").allTextContents(), [w("In the market"), ""]);
+          await smenu.locator(".pm-item", { hasText: "style" }).click();
+          const msheet = page.locator("#modal .lib-share");
+          await msheet.waitFor();
+          await settled(page);
+          assert.equal(await text(msheet.locator(".ehead b")), w("Share {name}", { name: "style" }));
+          await msheet.locator(".bar button", { hasText: w("Cancel") }).click();
+          await msheet.waitFor({ state: "detached" });
+          assert.equal(await mkt.count(), 1, "the market closed under the share sheet");
+          assert.deepEqual(asked("share/publish"), []);
 
           // a card opens its text and files
           posts.length = 0;
@@ -341,6 +371,18 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const imkt = v.locator('.lib-mkt[data-libmkt="instructions"]');
           await imkt.waitFor();
           assert.equal(await imkt.locator(".lib-mktq").getAttribute("placeholder"), w("Search shared instructions"));
+          // Share… lists the sets with text, and the Sort menu is the rules'
+          assert.equal(await text(imkt.locator(".mk-sort")), w("Recently updated"));
+          await imkt.locator(".lib-mktshare").click();
+          const ismenu = page.locator(".proto-menu.lib-sharemenu");
+          await ismenu.waitFor();
+          assert.equal(await ismenu.locator(".pm-item").count(), 1);
+          await ismenu.locator(".pm-item").click();
+          const isheet = page.locator("#modal .lib-share");
+          await isheet.waitFor();
+          await settled(page);
+          await isheet.locator(".bar button", { hasText: w("Cancel") }).click();
+          await isheet.waitFor({ state: "detached" });
           const rcard = imkt.locator(".lib-mktcard").filter({ hasText: "Reviewer" });
           await rcard.waitFor();
           posts.length = 0;
